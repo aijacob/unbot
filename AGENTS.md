@@ -10,6 +10,7 @@ How to change unbot without breaking it.
 - `skills/unbot/agents/openai.yaml` is the display metadata for Codex and other OpenAI-compatible agents.
 - `.claude-plugin/` and `.cursor-plugin/` are the plugin manifests. `package.json` makes the repo a pi package; it has no `version` field because pi installs from git.
 - `action.yml` is the GitHub Action. `tests/test_unbot.py` is the test suite.
+- `app/unbot_app.py` is the GitHub App that reviews pull requests. It imports the engine, so it must stay standard library only too. `api/index.py` and `vercel.json` deploy it on Vercel; `tests/test_app.py` tests it against a fake GitHub API.
 
 ## Rules for changes
 
