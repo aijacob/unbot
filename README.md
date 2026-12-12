@@ -168,6 +168,12 @@ The report goes to the job summary, findings are annotated on the lines in the P
 
 <p align="center"><img src="docs/screenshots/ci-summary.png" alt="unbot report in a GitHub Actions job summary: score, category table and findings with fixes" width="70%"></p>
 
+### GitHub App
+
+No workflow file needed. The app reviews each pull request that changes Markdown, HTML or text: an **unbot** check with the score, review comments on the lines the PR adds, and a **Commit suggestion** button wherever unbot can fix the line itself. Later pushes only comment on new findings. It reads the same `.unbot.json`, and `fail_under` there makes the check fail below your bar.
+
+It is one Python file next to the engine, with no dependencies. To run your own copy, see [app/README.md](app/README.md).
+
 ### Stop it at the source
 
 ```bash
