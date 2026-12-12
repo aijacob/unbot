@@ -482,6 +482,27 @@ class Server(unittest.TestCase):
         finally:
             unbot_app._wsgi_app = None
 
+    def test_wsgi_without_settings_explains(self):
+        saved = {k: os.environ.pop(k) for k in list(os.environ) if k in (
+            "UNBOT_APP_ID", "APP_ID", "UNBOT_WEBHOOK_SECRET", "WEBHOOK_SECRET", "UNBOT_PRIVATE_KEY", "PRIVATE_KEY",
+            "UNBOT_PRIVATE_KEY_PATH", "PRIVATE_KEY_PATH")}
+        unbot_app._wsgi_app = None
+        try:
+            seen = {}
+            out = unbot_app.application({"REQUEST_METHOD": "GET"}, lambda s, h: seen.setdefault("status", s))
+            self.assertTrue(seen["status"].startswith("500"))
+            self.assertIn(b"not configured", b"".join(out))
+        finally:
+            os.environ.update(saved)
+            unbot_app._wsgi_app = None
+
+    def test_vercel_entry_exposes_wsgi_app(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("vercel_index", os.path.join(ROOT, "api", "index.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        self.assertIs(mod.app, unbot_app.application)
+
     def test_from_env_reports_missing(self):
         with self.assertRaises(SystemExit) as cm:
             unbot_app.App.from_env({})

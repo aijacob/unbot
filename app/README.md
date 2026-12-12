@@ -93,6 +93,16 @@ docker run -p 3000:3000 -e UNBOT_APP_ID=123456 -e UNBOT_WEBHOOK_SECRET=... -e UN
 
 The server answers webhooks at any path, returns `ok` at `/healthz`, and does the review in the background so GitHub gets its reply in milliseconds.
 
+### Deploy on Vercel
+
+The repo is ready for Vercel's free plan: `api/index.py` exposes the app and `vercel.json` gives it a 60 second limit.
+
+1. Import your fork at [vercel.com/new](https://vercel.com/new). Leave the framework preset on Other and the build settings empty.
+2. Add `UNBOT_APP_ID`, `UNBOT_WEBHOOK_SECRET` and `UNBOT_PRIVATE_KEY` under Settings > Environment Variables, then redeploy.
+3. Set the GitHub App's webhook URL to `https://<your-project>.vercel.app/api`.
+
+Opening that URL in a browser shows the app and engine versions, or a line naming any missing setting.
+
 Serverless hosts that speak WSGI can call `app.unbot_app:application` (also exported as `app`). There the review runs before the response goes out, so give the function a 60 second limit. Most reviews take one or two seconds.
 
 ### 4. Install and test

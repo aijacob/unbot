@@ -703,7 +703,11 @@ def application(environ, start_response):
     """WSGI entry (Vercel, gunicorn, any WSGI host). Work runs before the response, so set a 60 s limit."""
     global _wsgi_app
     if _wsgi_app is None:
-        _wsgi_app = App.from_env()
+        try:
+            _wsgi_app = App.from_env()
+        except (SystemExit, ValueError, OSError) as e:  # missing or broken settings: say so, don't crash
+            start_response("500 Internal Server Error", [("Content-Type", "text/plain; charset=utf-8")])
+            return [("unbot app is not configured: %s\n" % e).encode()]
     if environ.get("REQUEST_METHOD") != "POST":
         start_response("200 OK", [("Content-Type", "text/plain; charset=utf-8")])
         return [(INDEX % (APP_VERSION, unbot.VERSION, unbot.HOMEPAGE)).encode()]
