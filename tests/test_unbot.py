@@ -330,6 +330,22 @@ class TestFix(unittest.TestCase):
         once = self.fix(fixture("ai-post.md"))
         self.assertEqual(self.fix(once), once)
 
+    def test_nested_and_indented_code_untouched(self):
+        # A ``` line inside a ```` block, and 4-space indented code, are code (#7).
+        nested = "Intro.\n\n````md\n```bash\necho \"in order to build\"\n```\n````\n"
+        self.assertEqual(self.fix(nested), nested)
+        tilde = "~~~~\n~~~\nin order to build\n~~~\n~~~~\n"
+        self.assertEqual(self.fix(tilde), tilde)
+        indented = "Run this:\n\n    print(\"a in order to b\")\n\nDone.\n"
+        self.assertEqual(self.fix(indented), indented)
+        # Prose after the code block is still fixed.
+        self.assertIn("We met to talk.", self.fix(nested + "\nWe met in order to talk.\n"))
+
+    def test_list_continuation_is_prose(self):
+        # Indented text under a list item is a paragraph, not code, so it still gets fixed.
+        out = self.fix("- First item\n\n    We met in order to talk.\n")
+        self.assertIn("We met to talk.", out)
+
     def test_cli_write_keeps_crlf(self):
         tmp = tempfile.mkdtemp()
         try:
