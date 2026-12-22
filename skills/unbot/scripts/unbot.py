@@ -505,9 +505,10 @@ def mask_markdown(text):
         offsets.append(pos)
         pos += len(ln) + 1
     i = 0
-    # front matter
-    if lines and lines[0].strip() in ("---", "+++"):
-        marker = lines[0].strip()
+    # front matter (a UTF-8 BOM is not part of the first line)
+    first = lines[0].lstrip("\ufeff").strip()
+    if first in ("---", "+++"):
+        marker = first
         for j in range(1, len(lines)):
             if lines[j].strip() == marker:
                 _mask_span(buf, 0, offsets[j] + len(lines[j]))
@@ -1258,10 +1259,11 @@ def _doc_rules(doc, cfg, add):
 def _front_matter_end(doc):
     """Index of the line that closes the front matter, or -1."""
     lines = doc.text.split("\n", 400)
-    if not lines or lines[0].strip() not in ("---", "+++"):
+    first = lines[0].lstrip("\ufeff").strip()
+    if first not in ("---", "+++"):
         return -1
     for j in range(1, len(lines)):
-        if lines[j].strip() == lines[0].strip():
+        if lines[j].strip() == first:
             return j
     return -1
 
@@ -1367,6 +1369,16 @@ def read_file(path):
         return sys.stdin.read()
     with open(path, encoding="utf-8", errors="replace") as fh:
         return fh.read()
+
+
+def is_utf8(path):
+    """read_file replaces bad bytes, so only a file that passes this may be written back."""
+    with open(path, "rb") as fh:
+        try:
+            fh.read().decode("utf-8")
+        except UnicodeDecodeError:
+            return False
+    return True
 
 
 # --------------------------------------------------------------------------
@@ -1524,7 +1536,7 @@ def render_sarif(report):
         cat, sev, scope, title, fix, gate, fixable = RULES[f["rule"]]
         results.append({"ruleId": f["rule"], "level": "error" if sev == "high" else "warning" if sev == "medium" else "note",
                         "message": {"text": "%s. %s" % (title, fix)},
-                        "locations": [{"physicalLocation": {"artifactLocation": {"uri": f["path"].replace(os.sep, "/").lstrip("./")},
+                        "locations": [{"physicalLocation": {"artifactLocation": {"uri": re.sub(r"^(?:\./)+", "", f["path"].replace(os.sep, "/"))},
                                                             "region": {"startLine": f["line"], "startColumn": f["column"]}}}]})
     sarif = {"$schema": "https://json.schemastore.org/sarif-2.1.0.json", "version": "2.1.0",
              "runs": [{"tool": {"driver": {"name": "unbot", "version": VERSION, "informationUri": HOMEPAGE, "rules": rules}},
@@ -2626,6 +2638,11 @@ def cmd_humanize(args):
     cfg, _ = load_config(args.config)
     if not os.path.isfile(args.file):
         _die("unbot: no such file: %s" % args.file)
+    # Checked before any model work: refuse to overwrite a file that would lose bytes.
+    dest = args.out or (args.file if args.write else None)
+    if dest and not args.options and os.path.exists(dest) and os.path.samefile(dest, args.file) and not is_utf8(dest):
+        print("unbot humanize: warning: %s is not valid UTF-8; not written" % dest, file=sys.stderr)
+        return 1
     text = read_file(args.file)
     if args.apply:
         try:
@@ -2812,6 +2829,9 @@ def cmd_fix(args):
             continue
         new = apply_edits(doc.text, edits)
         if new == doc.text:
+            continue
+        if args.write and not is_utf8(path):
+            print("unbot fix: warning: %s is not valid UTF-8; not written" % path, file=sys.stderr)
             continue
         changed += 1
         total += len(edits)
