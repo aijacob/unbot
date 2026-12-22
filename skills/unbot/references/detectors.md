@@ -31,7 +31,7 @@ We ran the same texts through ZeroGPT and through open detectors in December 202
 Three things follow.
 
 1. ZeroGPT isn't scoring perplexity. The cleaned post was the least predictable text in the set and still scored 100%.
-2. Surface edits don't move it. Lowercase, typos, synonyms, run-on sentences and a deliberately casual rewrite by an assistant all stayed at 100%.
+2. Edits by an assistant don't move it, including good ones. Five rewrites of four texts that matched people on almost every trait in `human-writing.md` still scored 100%. Lowercase, typos, synonyms, run-on sentences and a deliberately casual rewrite by an assistant all stayed at 100%.
 3. What moves it is who wrote the words. A rewrite by a base model, a model that was pretrained but never instruction-tuned, dropped the same post to between 15% and 41%, but only when every paragraph was reworded. When we then hand-edited one of its sentences with an assistant, that sentence was flagged again.
 
 This matches published work. Instruction tuning leaves a consistent fingerprint. In "Base Models Look Human To AI Detectors" (2026), base-model text was judged human about 97% of the time by a commercial detector, against about 30% for the tuned model's text. Paraphrasing with a model that writes like people, rather than like an assistant, is also how the strongest attacks in the RAID benchmark and in "Adversarial Paraphrasing" work.

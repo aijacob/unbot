@@ -10,7 +10,7 @@
 - Each document-level finding adds a fixed amount: medium 6, low 3.
 - Score = `100 × e^(−density / 50)`, rounded. Grades: A 90+, B 80+, C 70+, D 60+, F below 60.
 - **Gate.** Any `RES001`, `RES002` or `RES003` finding caps the score at 49. Pasted chatbot residue is never acceptable in published text, however clean the rest is.
-- **Weak alone.** `PUN001`, `PUN008`, `PUN011`, `VOC006`, `HYP007`, `RES006`, `PHR014`, `PHR015`, `PHR016` and `PHR017` describe choices a careful writer makes on purpose. A per-hit weak finding is reported only when a stronger finding, or a second weak one, sits in the same paragraph or list item. `PUN011` needs any stronger finding in the file. `--strict` (or `"strict": true`) reports them everywhere.
+- **Weak alone.** `PUN001`, `PUN008`, `PUN011`, `VOC006`, `HYP007`, `RES006`, `PHR014`, `PHR009`, `STR007` and `PUN007` describe choices a careful writer makes on purpose. A per-hit weak finding is reported only when a stronger finding, or a second weak one, sits in the same paragraph or list item. `PUN011` needs any stronger finding in the file. `--strict` (or `"strict": true`) reports them everywhere.
 - **Quotations.** A per-hit finding that sits entirely inside double quotation marks (straight or curly, up to 200 characters) is skipped: the writer is discussing the phrase, not using it. Citation artifacts (`RES002`) and placeholders (`RES003`) count anywhere.
 - **Overlap.** A rule added in 1.1 or later does not fire on a phrase an older rule already matched in full, so a phrase is not counted twice.
 - **Informal register.** With `--informal` (or `"register": "informal"`), chatbot residue always counts, but other findings are reported only when at least two different per-hit rules fire in the file, and file-level rhythm rules are off. Chat messages, comments and reviews have their own register.
@@ -238,7 +238,7 @@ Fix: one plain sentence.
 
 ### PHR009
 
-**Fake-suspense question and reveal.** Low.
+**Fake-suspense question and reveal.** Low, weak alone.
 
 Matches: a question of five words or fewer followed by its answer in the same paragraph: "The result? A 40% lift." Bold FAQ questions are ignored.
 
@@ -295,36 +295,6 @@ Matches: "No configuration file needed.", "No setup required." at the start of a
 Why: the sentence hides who does what. On its own it's ordinary marketing copy; next to other tells it adds to the pattern.
 
 Fix: "You don't need a configuration file."
-
-### PHR015
-
-**Says the same thing twice.** Low, weak alone.
-
-Matches: "In other words,", "Put simply,", "Simply put,", "That is to say," at the start of a sentence.
-
-Why: the phrase announces that the next sentence repeats the last one.
-
-Fix: keep the clearer of the two and delete the other.
-
-### PHR016
-
-**Announces a vague list.** Low, weak alone.
-
-Matches: "There are several factors to consider", "There are a few things", "There are many reasons". "There are many ways to install it" is not matched: people write that all the time.
-
-Why: it delays the answer and doesn't say how many.
-
-Fix: start with the first one, or give the real count.
-
-### PHR017
-
-**Thing acting like a person.** Low, weak alone.
-
-Matches: "the data tells us", "the numbers speak for themselves", "the market rewards", "a pattern emerges".
-
-Why: it hides who drew the conclusion.
-
-Fix: name the person who concluded it, or state the finding.
 
 ## Vocabulary (VOC)
 
@@ -406,6 +376,16 @@ Why: a longer verb standing in for "is".
 
 Fix: "Gallery 825 is the school's exhibition space."
 
+### VOC008
+
+**Stock literary phrase.** Low.
+
+Matches: "couldn't help but", "a sense of", "the weight of", "a stark reminder", "palpable", "amidst", "camaraderie", "solace".
+
+Why: in a matched corpus, 70% of GPT-4o's blog and news texts had at least one of these, against 2 to 3% of the texts by people.
+
+Fix: say what was seen, heard or felt.
+
 ## Punctuation and format (PUN)
 
 ### PUN001
@@ -420,7 +400,7 @@ Fix: `unbot fix` picks by context. Paired dashes around an aside become commas. 
 
 ### PUN002
 
-**Em dash habit.** Medium, once per file.
+**Em dash habit.** Low, once per file. Readers take it as a sign of AI, but in our comparison people used dashes at least as often as models did, so it weighs little.
 
 Fires at 3 or more dashes and 5 or more per 1,000 words.
 
@@ -450,7 +430,7 @@ Fix: remove decorative emoji and arrows (→, ▶, ➡) from headings and list m
 
 ### PUN007
 
-**Exclamation overload.** Low, once per file. Fires at 4 or more and over 6 per 1,000 words, in documents of 300+ words.
+**Exclamation overload.** Low, weak alone, once per file. Fires at 4 or more and over 6 per 1,000 words, in documents of 300+ words.
 
 ### PUN008
 
@@ -514,7 +494,7 @@ Why: human writing is bursty, with short sentences beside long ones. Generated t
 
 ### STR007
 
-**Repeated sentence openings.** Low. Fires on three sentences in a row, in one paragraph, that start with the same word ("She noted... She noted... She filed..."). Articles do not count.
+**Repeated sentence openings.** Low, weak alone. Fires on three sentences in a row, in one paragraph, that start with the same word ("She noted... She noted... She filed..."). Articles do not count.
 
 Fix: merge the sentences, or start one with the action. A deliberate triple ("She came. She saw. She conquered.") can be suppressed in place.
 
@@ -527,6 +507,26 @@ Fix: delete the echo and start with the content.
 ### STR009
 
 **Same closing line repeated.** Medium, once per file. Fires when the same short paragraph (12 words or fewer, plain prose) appears two or more times, the "That is the real win." after every section. Table rows and link lines are ignored.
+
+### STR010
+
+**Trailing ", ...ing" habit.** Medium, per file, 300 words or more.
+
+Fires when at least four clauses end in ", making it easier", ", allowing teams to" or similar, at 8 or more per 1,000 words.
+
+Why: it's the clearest grammatical difference between people and assistants. In the matched corpus it fires on 61% of GPT-4o texts and 4% of texts by people.
+
+Fix: give the clause its own sentence with a subject, write "because", or cut it.
+
+### STR011
+
+**Uplifting last line.** Low, per file, 150 words or more.
+
+Fires when the last sentence reaches for the future, a journey, a legacy, hope, a promise or possibilities.
+
+Why: 39% of GPT-4o's blog and news texts end this way, against 2% by people.
+
+Fix: stop on the last fact, or say what the reader should do next.
 
 ## Hype and vagueness (HYP)
 
@@ -629,6 +629,6 @@ Wikipedia's [Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_
 | 25 | Writing about the document | `RES006`, `RES004` |
 | 26 | Re-explaining what the reader knows | The skill's rewrite pass (step 3, rule 7). A script can't see the conversation a reply belongs to. |
 
-Five rules go beyond that list. `RES008` (invisible characters) follows [aihxp/humanizer](https://github.com/aihxp/humanizer)'s text-hygiene notes. `RES009`, `PHR015`, `PHR016` and `PHR017` follow patterns in [Aboudjem/humanizer-skill](https://github.com/Aboudjem/humanizer-skill).
+Five rules go beyond that list. `RES008` (invisible characters) follows [aihxp/humanizer](https://github.com/aihxp/humanizer)'s text-hygiene notes, and `RES009` a pattern in [Aboudjem/humanizer-skill](https://github.com/Aboudjem/humanizer-skill). `VOC008`, `STR010` and `STR011` come from comparing texts by people with AI texts; see `human-writing.md`.
 
 General passive voice is left to the rewrite pass: a regex can't tell "the results are preserved automatically" from a passive sentence that is the clearest way to say something.

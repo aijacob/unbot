@@ -47,9 +47,7 @@ RULE_SAMPLES = {
     # added in 1.2
     "RES008": "Search the d\u200bocs before you ask.",
     "RES009": "Let me think through this carefully. The release is on Monday.",
-    "PHR015": "We cut the budget. In other words, we spent less.",
-    "PHR016": "There are several factors to consider before you install the package.",
-    "PHR017": "The data tells us that people leave early.",
+    "VOC008": "She couldn't help but laugh at the sign on the door.",
     # added in 1.1
     "RES005": "While specific details about her early career are limited, she likely studied in Paris.",
     "RES006": "The table below compares the three plans by price.",
@@ -607,6 +605,54 @@ class TestInvisible(unittest.TestCase):
                      "Run `a\u200bb` now.\n", "\ufeffHello there.\n"):
             d = unbot.Doc("a.md", text, "md")
             self.assertEqual([f for f in unbot.audit_doc(d, unbot.Config()) if f["rule"] == "RES008"], [], ascii(text))
+
+
+class TestCompare(unittest.TestCase):
+    AI = ("The platform serves as a comprehensive solution for modern organizations, enabling teams to streamline collaboration. "
+          "Its implementation delivers measurable improvements across departments, reducing operational complexity significantly. "
+          "Additionally, the integration supports security, scalability, and performance, ensuring long-term organizational resilience. "
+          "Continuous optimization strengthens stakeholder engagement, creating opportunities for sustainable development. ") * 3
+    HUMAN = ("I got the thing working on Tuesday. It took me most of the weekend and a couple of late nights before that, because the "
+             "wiring in the garage is older than I am and nobody ever wrote down which switch goes to what. So I made a map. "
+             "My neighbour came over and said I was mad to do it myself, and he's probably right, but he also wanted to know what it "
+             "cost. Not much. ") * 3
+
+    def off(self, text, genre="personal"):
+        return {r["trait"] for r in unbot.compare_human(unbot.human_traits([("a.md", text)]), genre) if r["status"] == "off"}
+
+    def test_ai_draft_is_off_and_human_text_is_not(self):
+        self.assertTrue({"long_words", "abstract_nouns", "ing_tails", "plain_verbs", "sentence_variation"} <= self.off(self.AI))
+        self.assertEqual(self.off(self.HUMAN), set())
+
+    def test_every_genre_covers_every_trait_in_order(self):
+        for genre, ranges in unbot.HUMAN_RANGES.items():
+            self.assertEqual(set(ranges), {t[0] for t in unbot.HUMAN_TRAITS}, genre)
+            for lo, mid, hi, _ in ranges.values():
+                self.assertTrue(lo <= mid <= hi)
+
+    def test_command(self):
+        d = tempfile.mkdtemp()
+        try:
+            path = os.path.join(d, "a.md")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(self.AI)
+            code, out, _ = run_cli("compare", path, "--genre", "news", "--format", "json")
+            self.assertEqual(code, 0)
+            self.assertGreaterEqual(json.loads(out)["off"], 3)
+            self.assertIn("8 in 10 people", run_cli("compare", path)[1])
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("Too short.")
+            self.assertEqual(run_cli("compare", path)[0], 2)
+        finally:
+            shutil.rmtree(d)
+
+    def test_doc_rules_from_the_comparison(self):
+        filler = "The crew met at six and went through the list of jobs one at a time before anyone touched a tool. " * 20
+        tails = ("The new desk opened in May, making it easier to find help. " "Two people run it, allowing the others to rest. "
+                 "They log each call, giving us a record. " "Notes go in one place, helping the night team. ")
+        self.assertIn("STR010", rules_in(filler + tails))
+        self.assertNotIn("STR010", rules_in(filler))
+        self.assertIn("STR011", rules_in(filler + "Together we can build a brighter future for the whole team."))
 
 
 class TestVoice(unittest.TestCase):

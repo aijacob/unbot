@@ -105,12 +105,6 @@ RULES = {
                "Delete the defence against an objection nobody raised (\"I'm not saying\", \"A tempting approach would be\"). Keep any real claim.", False, False),
     "PHR014": ("PHR", "low", "hit", "Subject-less fragment",
                "Name who acts: \"You don't need a config file\" instead of \"No config file needed.\"", False, False),
-    "PHR015": ("PHR", "low", "hit", "Says the same thing twice",
-               "\"In other words\" announces a repeat. Keep the clearer of the two sentences.", False, False),
-    "PHR016": ("PHR", "low", "hit", "Announces a vague list",
-               "\"There are several factors to consider\" delays the answer. Start with the first one, or give the real count.", False, False),
-    "PHR017": ("PHR", "low", "hit", "Thing acting like a person",
-               "\"The data tells us\" hides who concluded it. Name the person, or state the finding.", False, False),
     "VOC001": ("VOC", "medium", "hit", "Signature AI vocabulary",
                "Use the plain word: explore, rich mix, proof, field, start, details, many.", False, False),
     "VOC002": ("VOC", "low", "hit", "Corporate buzzword",
@@ -125,9 +119,11 @@ RULES = {
                "Keep one qualifier the source supports: \"may\", not \"could potentially\".", False, False),
     "VOC007": ("VOC", "low", "hit", "Avoids \"is\" and \"has\"",
                "\"Serves as\", \"functions as\" and \"operates as\" usually mean \"is\". Use it.", False, False),
+    "VOC008": ("VOC", "low", "hit", "Stock literary phrase",
+               "\"Couldn't help but\", \"a sense of\", \"palpable\", \"the weight of\". Say what you saw or felt.", False, False),
     "PUN001": ("PUN", "low", "hit", "Em dash",
                "Use a comma, a colon, parentheses or two sentences. `unbot fix` picks one by context.", False, True),
-    "PUN002": ("PUN", "medium", "doc", "Em dash habit",
+    "PUN002": ("PUN", "low", "doc", "Em dash habit",
                "More than 5 dashes per 1,000 words reads as generated. Rewrite most of them.", False, False),
     "PUN003": ("PUN", "medium", "doc", "Bold-label bullet lists",
                "Most list items open with a bold label and a colon. Write some as sentences or use a table.", False, False),
@@ -165,6 +161,10 @@ RULES = {
                "\"## Performance\" then \"Speed matters.\" Let the heading do the work and start with the content.", False, False),
     "STR009": ("STR", "medium", "doc", "Same closing line repeated",
                "The same short line closes several sections. Say it once, or not at all.", False, False),
+    "STR010": ("STR", "medium", "doc", "Trailing \", ...ing\" habit",
+               "Clause after clause ends in \", making it...\" or \", allowing...\". Give each one its own sentence, or cut it.", False, False),
+    "STR011": ("STR", "low", "doc", "Uplifting last line",
+               "The text ends on hope, a journey or a legacy. End on the last fact, or on what the reader should do.", False, False),
     "HYP001": ("HYP", "low", "hit", "Hype adjective",
                "Replace with the measurable claim: unparalleled, world-class and effortless prove nothing.", False, False),
     "HYP002": ("HYP", "low", "hit", "Unsourced appeal to authority",
@@ -185,10 +185,10 @@ RULES = {
 # stronger tell sits in the same paragraph (or, for file-level rules, the same
 # file). `--strict` or "strict": true reports them everywhere.
 WEAK_RULES = {"PUN001", "PUN008", "PUN011", "VOC006", "HYP007", "RES006", "PHR014",
-              "PHR015", "PHR016", "PHR017"}
+              "PHR009", "STR007", "PUN007"}
 # Rules added in 1.1 and later. A hit that overlaps an older rule's hit is not counted twice.
 LATE_RULES = {"RES005", "RES006", "RES007", "PHR010", "PHR011", "PHR012", "PHR013", "PHR014",
-              "VOC006", "VOC007", "HYP004", "HYP005", "HYP006", "HYP007", "RES009", "PHR015", "PHR016", "PHR017"}
+              "VOC006", "VOC007", "HYP004", "HYP005", "HYP006", "HYP007", "RES009", "VOC008"}
 # Hits inside a quotation are the writer discussing a phrase, not using it.
 QUOTE_EXEMPT = {"RES002", "RES003"}
 
@@ -355,15 +355,10 @@ HIT_PATTERNS = {
         _rx(r"(?:^|[.!?]\s+)(?P<h>(?:okay, |ok, |so,? )?let me (?:think (?:about|through)|analy[sz]e|re-?read|start by (?:analy[sz]ing|understanding|reviewing)))\b"),
         _rx(r"(?:^|[.!?]\s+)(?P<h>the user (?:wants me to|is asking (?:me )?(?:for|to)|asked me to))\b"),
         _rx(r"\bstep 1: (?:understand|analy[sz]e|identify|parse) the (?:request|question|task|prompt|problem)\b|</?think(?:ing)?>")],
-    "PHR015": [_rx(
-        r"(?:^|[.!?]\s+)(?P<h>(?:in other words|put simply|simply put|put (?:another|a different) way|to put it (?:simply|another way|differently)"
-        r"|that is to say),)")],
-    "PHR016": [_rx(
-        r"\bthere are (?:several|many|various|numerous|multiple|a (?:few|number of|variety of)) (?:key |important |different |main )?"
-        r"(?:things|factors|reasons|aspects|considerations|benefits|strategies|elements)\b")],
-    "PHR017": [_rx(
-        r"\bthe (?:data|numbers|results|evidence|research|market|code|story) (?:tells? (?:us|a)|speaks? for (?:itself|themselves)|rewards?|demands?|wants?)\b"
-        r"|\bthe (?:decision|answer|solution|picture|pattern|narrative) emerges?\b|\ba (?:clear )?(?:picture|pattern|story) emerges\b")],
+    "VOC008": [_rx(
+        r"\bpalpable\b|\bamidst\b|\bcamaraderie\b|\bsolace\b|\bethereal\b|\bunyielding\b"
+        r"|\b(?:could|can)(?: ?not|n" + AP + r"t) help but\b|\b(?:stark|poignant|gentle|powerful|constant) reminder\b"
+        r"|\b(?:echoes|whispers|a beacon|the weight|a sense|a wave) of\b|\bhung in the air\b|\bsen(?:ds?|t) shivers\b")],
     "VOC006": [_rx(
         r"\b(?:could|might|may) (?:potentially|possibly|perhaps|conceivably|arguably)\b|\b(?:potentially|possibly) (?:could|might|may)\b"
         r"|\bit (?:could|might|may) (?:be argued|arguably)\b|\bin some cases,? it (?:may|might|could)\b")],
@@ -464,7 +459,11 @@ Prose you write for this project (docs, READMEs, comments meant for people, comm
 - No participial tails that editorialise (", highlighting its importance", ", underscoring the need").
 - Don't default to lists of three. Give the real count.
 - Don't open sentences with Moreover, Furthermore or Additionally.
-- Vary sentence length. Short sentences are fine. So are long ones when the idea needs room.
+- Let sentence length swing: some under 10 words, some over 25. Join related ideas with "and", "but" or "because".
+- Use the verb you'd say (get, go, say, make, want). Turn "the implementation of" back into "we built".
+- Don't end clauses with ", making it easier" or ", allowing teams to". Write "because", or start a new sentence.
+- Repeat the plain word. Don't rotate "the tool", "the platform", "the solution".
+- Stop on the last fact. No closing line about the future, a journey or what it all means.
 - Prefer numbers, names and examples over adjectives. No "world-class", "unparalleled", "effortless".
 - Headings in sentence case. No emoji bullets. Bold one thing per section at most.
 - Never add [placeholders] or tracking parameters like utm_source=chatgpt.com.
@@ -1193,6 +1192,15 @@ def _doc_rules(doc, cfg, add):
     if big and len(trans) >= 3 and len(sents) and len(trans) / len(sents) >= 0.1:
         add("STR006", trans[0], note="%d of %d sentences open with a formal transition" % (len(trans), len(sents)))
 
+    tails = [boff(b, mt.start()) for b in paras for mt in ING_TAIL_RX.finditer(b["text"])]
+    if big and len(tails) >= 4 and 1000 * len(tails) / words >= 8:
+        add("STR010", tails[0], note="%d \", ...ing\" tails in %d words" % (len(tails), words))
+    if words >= 150 and sents:
+        s0, _, txt = sents[-1]
+        mt = LIFT_RX.search(txt)
+        if mt and len(WORD_RX.findall(txt)) >= 6:
+            add("STR011", s0, note="last line: \"%s\"" % txt.strip()[:80])
+
     shorts = {}
     for b in paras:
         if 2 <= b["words"] <= 12 and _plain(doc, b) and b["text"].rstrip().endswith((".", "!", "?")):
@@ -1814,6 +1822,9 @@ def _content_words(text):
 NEGATION_RX = _rx(r"\b(?:no|not|never|none|nobody|nothing|neither|nor|without|cannot)\b|\b\w+n" + AP + r"t\b")
 SOFT_NEG_RX = _rx(r"\b(?:stop|stops|stopped|fail|fails|failed|lack|lacks|avoid|avoids|unable|skip|skips|skipped)\b")
 CONTRAST_RX = _rx(r"\bnot (?:just|only|merely|simply)\b|n" + AP + r"t (?:just|only|merely|simply)\b")
+LIFT_RX = _rx(
+    r"\b(?:future|journey|reminder|reminds? us|together|hope|hopeful|legacy|forever|possibilit(?:y|ies)|promise|testament|tomorrow"
+    r"|resilience|potential|brighter)\b")
 LIMIT_RX = _rx(r"\b(?:only|always|every|at least|at most|up to|almost|nearly|roughly|approximately|unless|except|most|before|after|until)\b")
 
 
@@ -2140,6 +2151,181 @@ def cmd_voice(args):
     off = [r for r in rows if not r["match"]]
     if off:
         print(c("2", "  Move the draft toward the sample on the traits marked off, then run this again."))
+    return 0
+
+
+# --------------------------------------------------------------------------
+# Compare: measure a draft against text people wrote
+# --------------------------------------------------------------------------
+# The ranges below come from running human_traits() over texts by people in the HAP-E corpus (about 7,200 of them,
+# ~500 words each; MIT licence). The AI column is the same prompts continued by GPT-4o and
+# Llama 3 70B Instruct. Every trait here also separates people from 2026 models in a second corpus.
+# See references/human-writing.md.
+
+ING_TAIL_RX = _rx(
+    r",\s+(?:\w+ly\s+)?(?!(?:including|according|depending|following|starting|beginning|regarding|concerning|considering"
+    r"|excluding|during|morning|evening|nothing|something|anything|everything|king|being|having|going|using|spring|string)\b)"
+    r"[a-z]{3,}ing\b(?!\s*,)")
+ABSTRACT_RX = _rx(r"\b[a-z]{3,}(?:tion|tions|ment|ments|ness|ity|ities|ance|ence)\b")
+PLAIN_VERB_RX = _rx(
+    r"\b(?:get|gets|got|getting|go|goes|went|going|put|said|says|say|came|come|took|take|make|made|told|tell|want|wanted|need"
+    r"|think|thought|give|gave|do|did|doing|know|knew)\b")
+LOOSE_RX = _rx(
+    r"\b(?:just|really|actually|pretty|basically|anyway|maybe|probably|kind of|sort of|i think|i guess|a bit|a lot|stuff|things?"
+    r"|a couple of|very)\b")
+
+HUMAN_TRAITS = [
+    # key, label, which side AI text falls on, what to do about it
+    ("sentence_variation", "Sentence length variation (%)", "low",
+     "Sentences are all about the same length. Join two that belong together into one long one, and let a short one stand."),
+    ("middle_sentences", "Sentences of 10 to 24 words (%)", "high",
+     "Too many middle-sized sentences. People write more under 10 words and more over 24."),
+    ("long_words", "Words of 8+ letters (%)", "high",
+     "Swap long words for the ones you'd say: \"use\", \"help\", \"about\", \"enough\"."),
+    ("abstract_nouns", "Abstract nouns per 1,000 words", "high",
+     "Turn nouns back into verbs: \"the implementation of\" becomes \"we built\"."),
+    ("ing_tails", "\", ...ing\" tails per 1,000 words", "high",
+     "Cut the \", making it...\" clause, or give it its own sentence with a subject."),
+    ("triads", "Lists of three per 1,000 words", "high",
+     "Keep the items that matter. Two is fine, so is five."),
+    ("plain_verbs", "Plain verbs per 1,000 words (get, go, say, make)", "low",
+     "Use the plain verb: say, get, go, make, think, want."),
+    ("loose_words", "Loose words per 1,000 words (really, a lot, probably)", "low",
+     "If an edit cut a \"probably\" or \"a lot\" the author wrote, put it back. Don't sprinkle new ones in."),
+    ("new_words", "Different words in the first 250 (%)", "high",
+     "Repeat the plain word instead of finding a synonym. People say \"the tool\" five times."),
+]
+
+
+def human_traits(texts):
+    """Measure the HUMAN_TRAITS over prose. texts: [(path, text)]. new_words is None under 250 words."""
+    words, lens, flats = 0, [], []
+    for path, text in texts:
+        for b in Doc(path, text).blocks:
+            if b["kind"] == "heading":
+                continue
+            flats.append(b["text"])
+            lens += [n for n in (len(WORD_RX.findall(st)) for _, _, st in b["sentences"]) if n]
+    toks = [w for f in flats for w in WORD_RX.findall(f)]
+    words = len(toks)
+    kw = max(words, 1) / 1000.0
+    n = max(len(lens), 1)
+
+    def rate(rx):
+        return round(sum(len(rx.findall(f)) for f in flats) / kw, 1)
+    first = [w.lower() for w in toks[:250]]
+    return {"words": words, "sentences": len(lens),
+            "sentence_variation": round(100 * statistics.pstdev(lens) / statistics.mean(lens)) if len(lens) > 1 else 0,
+            "middle_sentences": round(100 * sum(10 <= x <= 24 for x in lens) / n),
+            "long_words": round(100 * sum(len(w) >= 8 for w in toks) / max(words, 1), 1),
+            "abstract_nouns": rate(ABSTRACT_RX), "ing_tails": rate(ING_TAIL_RX), "triads": rate(TRIAD_RX),
+            "plain_verbs": rate(PLAIN_VERB_RX), "loose_words": rate(LOOSE_RX),
+            "new_words": round(100 * len(set(first)) / 250) if len(first) == 250 else None}
+
+
+HUMAN_RANGES = {
+    # genre: {trait: (10th percentile, median, 90th percentile, AI median)}
+    "personal": {
+        "sentence_variation": (44, 61, 87, 38),
+        "middle_sentences": (29, 48, 65, 66),
+        "long_words": (5.5, 9.3, 16.4, 14.4),
+        "abstract_nouns": (2.2, 10.5, 30.8, 23.2),
+        "ing_tails": (0, 0, 4.2, 7.2),
+        "triads": (0, 4.2, 8.9, 7.2),
+        "plain_verbs": (10.7, 29.5, 51, 13.3),
+        "loose_words": (2.1, 11.7, 25.1, 5.9),
+        "new_words": (54, 60, 66, 62),
+    },
+    "news": {
+        "sentence_variation": (37, 50, 67, 34),
+        "middle_sentences": (30.1, 48, 66.9, 64),
+        "long_words": (11.4, 15.6, 20.6, 20.2),
+        "abstract_nouns": (6.6, 18.8, 39.9, 40.7),
+        "ing_tails": (0, 2.1, 6.2, 7.1),
+        "triads": (0, 4.2, 10.4, 6.9),
+        "plain_verbs": (8.3, 19, 34.9, 7.3),
+        "loose_words": (0, 4.1, 10.7, 2.2),
+        "new_words": (55, 62, 67, 64),
+    },
+    "academic": {
+        "sentence_variation": (29, 41, 58, 25),
+        "middle_sentences": (17, 39, 62, 48),
+        "long_words": (22.4, 27.3, 32.3, 35.2),
+        "abstract_nouns": (34.8, 56.8, 83.1, 83),
+        "ing_tails": (0, 2.2, 4.9, 7.9),
+        "triads": (2.1, 6.5, 13.5, 10.2),
+        "plain_verbs": (0, 2.2, 6.4, 2),
+        "loose_words": (0, 0, 2.3, 0),
+        "new_words": (54, 59, 64, 60),
+    },
+    "fiction": {
+        "sentence_variation": (43, 63, 86, 42),
+        "middle_sentences": (18, 39, 57, 59),
+        "long_words": (7.3, 11.2, 15.9, 13.8),
+        "abstract_nouns": (4.1, 12.8, 27.4, 22.2),
+        "ing_tails": (0, 2.2, 8.1, 9.2),
+        "triads": (2.1, 6.2, 12.8, 7.2),
+        "plain_verbs": (6.2, 17.2, 40.8, 9.8),
+        "loose_words": (0, 4.3, 12.3, 2.3),
+        "new_words": (56, 61, 66, 64),
+    },
+    "speech": {
+        "sentence_variation": (66, 86, 112, 46),
+        "middle_sentences": (24, 36, 50, 62),
+        "long_words": (5.1, 7.8, 12.4, 13.1),
+        "abstract_nouns": (2.2, 8.8, 23.2, 22.7),
+        "ing_tails": (0, 0, 0, 3.7),
+        "triads": (0, 0, 4.2, 7.2),
+        "plain_verbs": (23.6, 44.9, 67.2, 25),
+        "loose_words": (8.5, 24.4, 45, 12.8),
+        "new_words": (50, 56, 62, 60),
+    },
+}
+
+
+def compare_human(traits, genre):
+    """Rows for each trait: the draft's value, the range 8 in 10 people fall in, and whether it leaves it on the AI side."""
+    rows = []
+    for key, label, side, fix in HUMAN_TRAITS:
+        lo, mid, hi, ai = HUMAN_RANGES[genre][key]
+        v = traits[key]
+        off = v is not None and (v < lo if side == "low" else v > hi)
+        other = v is not None and not off and not lo <= v <= hi
+        rows.append({"trait": key, "label": label, "value": v, "human_low": lo, "human_median": mid, "human_high": hi,
+                     "ai_median": ai, "status": "too short" if v is None else "off" if off else "unusual" if other else "ok",
+                     "fix": fix if off else ""})
+    return rows
+
+
+def cmd_compare(args):
+    files = [f for f in discover(args.files, Config()) if f != "-"]
+    if not files:
+        _die("unbot: no text files found in %s" % ", ".join(args.files))
+    traits = human_traits([(f, read_file(f)) for f in files])
+    if traits["words"] < 80:
+        _die("unbot: %d words is too short to compare; it takes about 200 for a steady reading." % traits["words"])
+    rows = compare_human(traits, args.genre)
+    off = [r for r in rows if r["status"] == "off"]
+    if args.format == "json":
+        print(json.dumps({"tool": "unbot", "version": VERSION, "genre": args.genre, "words": traits["words"],
+                          "off": len(off), "traits": rows}, indent=2, ensure_ascii=False))
+        return 0
+    c = Color(_use_color(args))
+    print(c("1", "unbot compare") + c("2", "  %s (%s words) against %s writing by people" % (", ".join(files), format(traits["words"], ","), args.genre)))
+    print()
+    print(c("2", "  %-54s %7s  %14s  %6s" % ("Trait", "Draft", "8 in 10 people", "AI")))
+    num = lambda x: "-" if x is None else "%g" % x  # noqa: E731
+    marks = {"off": c("33", "off"), "ok": c("32", "ok"), "unusual": c("2", "unusual, not AI-like"), "too short": c("2", "needs 250 words")}
+    for r in rows:
+        print("  %-54s %7s  %14s  %6s  %s" % (r["label"], num(r["value"]), "%s to %s" % (num(r["human_low"]), num(r["human_high"])),
+                                            num(r["ai_median"]), marks[r["status"]]))
+    print()
+    print("  %d of %d traits outside the human range. In our tests people averaged 0.7, AI drafts 2 to 5." % (len(off), len(rows)))
+    for r in off:
+        print("    " + r["fix"])
+    if traits["words"] < 200:
+        print(c("2", "  Under 200 words these numbers jump around. Treat them as a hint."))
+    print(c("2", "  This describes the writing, not who wrote it. Never add mistakes or filler to move a number."))
     return 0
 
 
@@ -2781,6 +2967,14 @@ def build_parser():
     vo.add_argument("--no-color", action="store_true")
     vo.set_defaults(func=cmd_voice)
 
+    co = sub.add_parser("compare", help="measure a draft against text people wrote in the same genre")
+    co.add_argument("files", nargs="+", help="draft files or folders")
+    co.add_argument("--genre", choices=sorted(HUMAN_RANGES), default="personal",
+                    help="personal (blogs, posts, email; default), news (articles, reports, docs), academic, fiction, speech")
+    co.add_argument("--format", choices=["text", "json"], default="text")
+    co.add_argument("--no-color", action="store_true")
+    co.set_defaults(func=cmd_compare)
+
     h = sub.add_parser("humanize", help="rewrite prose with a local base model so it stops reading as assistant output")
     h.add_argument("file")
     h.add_argument("--model", default=HUMANIZE_DEFAULT_MODEL, help="a base (pretrained, not instruct) model")
@@ -2813,7 +3007,7 @@ def main(argv=None):
             pass
     parser = build_parser()
     argv = sys.argv[1:] if argv is None else argv
-    if argv and argv[0] not in ("audit", "fix", "guard", "badge", "rules", "explain", "verify", "voice", "humanize", "-h", "--help", "--version"):
+    if argv and argv[0] not in ("audit", "fix", "guard", "badge", "rules", "explain", "verify", "voice", "compare", "humanize", "-h", "--help", "--version"):
         argv = ["audit"] + list(argv)
     args = parser.parse_args(argv)
     if not getattr(args, "func", None):
