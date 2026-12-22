@@ -11,17 +11,17 @@
 
 # unbot
 
-**A linter for writing that sounds like a bot.** unbot scans your READMEs, docs, blog posts and landing pages for the patterns readers now recognise as AI-generated, scores them from 0 to 100, fixes the mechanical ones, and has your agent rewrite the rest in your own voice. Then it checks the rewrite kept every number, name, quote and link.
+**A linter for writing that sounds like a bot.** unbot scans your READMEs, docs, blog posts and landing pages for the patterns readers now recognise as AI-generated, scores them from 0 to 100, fixes the mechanical ones, and has your agent rewrite the rest in your own voice. Then it checks the rewrite kept every number, name, quote and link. When the text also has to get past AI detectors such as ZeroGPT, `unbot humanize` rewrites it with a local base model, the one kind of rewrite those detectors don't flag.
 
 ```bash
 curl -O https://raw.githubusercontent.com/aijacob/unbot/main/skills/unbot/scripts/unbot.py
 python3 unbot.py audit README.md docs/
 ```
 
-One Python file. No install, no API key, no network. It ships four ways from this repo:
+One Python file. The audit needs no install, no API key and no network. It ships four ways from this repo:
 
 - **An Agent Skill** for Claude Code, Codex, Cursor, Gemini CLI, Copilot, claude.ai and any Agent Skills client. It runs the audit, then rewrites flagged passages without losing a single fact.
-- **A CLI** that audits, auto-fixes, verifies a rewrite against the original, compares a draft with your own writing, prints a README badge and writes SARIF for code scanning.
+- **A CLI** that audits, auto-fixes, verifies a rewrite against the original, compares a draft with your own writing, humanizes text with a local base model, prints a README badge and writes SARIF for code scanning.
 - **A GitHub Action** that annotates the offending lines in a pull request and fails below your bar.
 - **Guard rules** that `unbot guard` writes into AGENTS.md, CLAUDE.md or .cursorrules, so your coding agent stops producing the patterns at all.
 
@@ -112,6 +112,7 @@ python3 unbot.py verify draft.md rewrite.md            # did the rewrite keep ev
 python3 unbot.py voice my-posts/ --against draft.md    # does the draft sound like you?
 python3 unbot.py audit post.md --sample my-posts/      # your own habits are not findings
 python3 unbot.py audit chat.txt --informal             # chat, comments, reviews
+python3 unbot.py humanize post.md --out post-final.md  # rewrite with a local base model
 python3 unbot.py audit docs/ --format md|json|sarif|github
 python3 unbot.py badge README.md                       # Markdown badge with your score
 python3 unbot.py guard --write AGENTS.md               # install writing rules for agents
@@ -148,6 +149,29 @@ python3 unbot.py voice my-posts/ --against draft.md
 
 measures your own writing (sentence length, contractions, person, questions, dashes, semicolons, quote style, US or UK spelling, Oxford comma) and marks where the draft drifts. Pass the same sample to `audit --sample` and the habits you really have stop being findings: if you write with dashes, so can the rewrite.
 
+### Get past AI detectors
+
+unbot's audit removes the patterns readers notice. AI detectors look for something else. ZeroGPT, GPTZero and their peers are trained classifiers, and what they react to is the way instruction-tuned models write. An assistant's rewrite still scores as AI however clean it reads. Here is the launch post from the banner, cleaned up until unbot gave it 100/A:
+
+| Version of the launch post | unbot | ZeroGPT |
+|---|---:|---:|
+| Rewritten by an AI assistant | 100 A | 100% AI |
+| Same, lowercased with typos, or chattier | | 100% AI |
+| Rewritten by `unbot humanize` with Llama 3.2 3B base | {{H_UNBOT}} | {{H_ZG}} |
+
+`humanize` asks a local base model (pretrained, never instruction-tuned) to rewrite each paragraph. It throws away every candidate that drops or adds a number or a name, changes a quote, breaks a link or a code span, or adds a tell, and it runs `verify` on what's left.
+
+```bash
+ollama pull llama3.2:3b-text-q4_K_M                    # 2 GB, runs on a laptop CPU
+python3 unbot.py humanize post.md --out post-final.md
+python3 unbot.py humanize post.md --sample my-posts/   # write it in your voice
+python3 unbot.py humanize post.md --url http://localhost:8080 --model base   # llama.cpp, LM Studio, vLLM
+```
+
+Use a base or "text" model: `llama3.2:3b-text-q4_K_M`, `llama3.1:8b-text-q4_K_M` or `qwen2.5:0.5b-base` on Ollama, or any base GGUF behind an OpenAI-style `/v1/completions` endpoint. A chat model brings the fingerprint straight back. Detectors judge the whole text, so a paragraph `humanize` had to keep can pull the score up; it tells you which ones. Don't edit the result with an assistant afterwards, because each sentence it touches reads as AI again.
+
+How the detectors work, what we measured and the papers behind this: [`references/detectors.md`](skills/unbot/references/detectors.md). It's for your own copy. If a course or publication asks you to disclose AI use, `humanize` doesn't change that.
+
 ### GitHub Action
 
 ```yaml
@@ -158,7 +182,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: aijacob/unbot@v1.1.1
+      - uses: aijacob/unbot@v1.2.0
         with:
           paths: "README.md docs/"
           fail-under: 80
@@ -243,7 +267,7 @@ If unbot flags something a person wrote well, [open an issue](https://github.com
 ## What unbot is not
 
 - Not an AI detector. It can't tell who wrote a text and never claims to. Humans trip these patterns too, and that's the point: the patterns read badly whoever wrote them.
-- Not a detector-evasion tool. It's for writing that people will read. If a course or publication requires you to disclose AI use, unbot doesn't change that.
+- Not a way around disclosure rules. `humanize` is for your own copy. If a course or publication requires you to disclose AI use, unbot doesn't change that.
 - Not a style guide. Your house style wins. Turn off any rule that disagrees with it.
 
 ## FAQ
@@ -255,7 +279,7 @@ Sometimes, but rarely by much. A low-severity hit (one em dash, one buzzword) co
 They did, and one em dash is just punctuation. A dash in an otherwise clean paragraph isn't reported at all; the habit of one per paragraph is, and so is a dash next to other tells. If you write with dashes, pass a sample of your writing with `--sample` and they stop counting.
 
 **Will it get my text past AI detectors?**
-No, and that isn't the goal. unbot edits for human readers. Detectors still flag plenty of well-edited text, and plenty of generated text gets past them.
+The audit alone won't: detectors react to who wrote the words, not to the tells it removes. `unbot humanize` with a local base model is what moved ZeroGPT on our launch post, from 100% to {{H_ZG}}. Nothing can promise a verdict, though. Detectors are retrained often and disagree with each other (the same text scored 100% on ZeroGPT and 3% on an open classifier), and they flag human writing too.
 
 **How is this different from humanizer?**
 [blader/humanizer](https://github.com/blader/humanizer) is a well-written prompt-only skill built on the same Wikipedia guide. unbot adds a deterministic detector that runs without a model, a score you can gate CI on, safe auto-fixes, `verify` to prove the rewrite kept the facts, `voice` to measure the author's style, and agent guard rules. Many of 1.1's ideas came from reading humanizer, as the credits say.

@@ -26,8 +26,10 @@ import os
 import re
 import statistics
 import sys
+import urllib.error
+import urllib.request
 
-VERSION = "1.1.1"
+VERSION = "1.2.0"
 HOMEPAGE = "https://github.com/aijacob/unbot"
 
 DEFAULT_EXTENSIONS = (".md", ".mdx", ".markdown", ".txt", ".html", ".htm")
@@ -2003,6 +2005,285 @@ def cmd_voice(args):
 
 
 # --------------------------------------------------------------------------
+# Humanize: rewrite with a local base model, then check every fact
+# --------------------------------------------------------------------------
+# Detectors such as ZeroGPT and GPTZero are trained classifiers. They key on
+# what instruction tuning leaves in text, so an assistant's rewrite, however
+# clean, still scores as AI. A base model (pretrained, never instruction-tuned)
+# writes like the web it learned from. unbot asks one to rewrite each paragraph,
+# keeps only candidates that hold every number, name, quote, link and piece of
+# code, and lets nothing new in.
+
+HUMANIZE_DEFAULT_MODEL = "llama3.2:3b-text-q4_K_M"
+HUMANIZE_SHOTS = [
+    ("We moved our CI from Jenkins to GitHub Actions. Builds dropped from 14 minutes to 6. The migration took two weeks.",
+     "Two weeks of work and we're off Jenkins. Everything runs on GitHub Actions now, and a build takes 6 minutes instead of 14."),
+    ("The cafe on 5th Street closed after 22 years. The owner, Rosa, is retiring.",
+     "Rosa's cafe on 5th Street shut its doors after 22 years. She's retiring."),
+    ("The library adds a dark mode, faster search and better error messages in version 2.0.",
+     "Version 2.0 is out with a dark mode, quicker search, and error messages that actually tell you what went wrong."),
+    ("I wrote this guide because most tutorials skip the setup step, which is where beginners get stuck.",
+     "Most tutorials skip setup, and setup is exactly where beginners get stuck, so I wrote this guide."),
+]
+HUMANIZE_HEAD = ("Each draft below was rewritten by the person who wrote it, in their own words. The rewrite says the same "
+                 "thing, keeps every number, name and placeholder like [[1]], adds nothing new, and sounds like that person talking.\n\n")
+SLOT_RX = re.compile(r"\[\[(\d+)\]\]")
+PROTECT_RX = re.compile(
+    r"!?\[[^\]\n]*\]\([^)\n]*\)"      # markdown links and images
+    r"|`+[^`\n]+`+"                    # inline code
+    r"|<[^>\n]+>"                      # html tags and autolinks
+    r"|https?://\S+"                   # bare URLs
+    r"|\*\*[^*\n]+\*\*|__[^_\n]+__"     # bold spans
+    r"|\[\d+\]")                       # footnote markers
+FUNCTION_WORDS = set(
+    "a an the and or but if of to in on for with by at from as is are was were be been it its this that these those i you we "
+    "they he she my your our their me us them not no so do does did have has had will would can could just also then than "
+    "there here what which who how when why all any some more most very into about over out up i'm it's that's "
+    "get gets got getting down back now still really actually even too well way thing things lot much many one ones make "
+    "makes made goes going went put take takes took being around off again only every each both own same other another such "
+    "while since though because after before where there's here's isn't doesn't don't can't won't i've you're we're they're "
+    "it'll let's that'll what's who's yet already ever never".split())
+
+
+class HumanizeError(RuntimeError):
+    pass
+
+
+class BaseModel:
+    """A local base model behind Ollama (raw mode) or any OpenAI-style /v1/completions server."""
+
+    def __init__(self, model, url=None, backend=None, timeout=180):
+        self.backend = backend or ("ollama" if not url or ":11434" in url else "openai")
+        self.url = (url or os.environ.get("OLLAMA_HOST") or "http://localhost:11434").rstrip("/")
+        if not self.url.startswith("http"):
+            self.url = "http://" + self.url
+        self.model = model
+        self.timeout = timeout
+
+    def _post(self, path, body):
+        req = urllib.request.Request(self.url + path, data=json.dumps(body).encode("utf-8"),
+                                     headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode("utf-8", "replace")[:300]
+            raise HumanizeError("%s %s returned %d: %s" % (self.backend, path, e.code, detail))
+        except (urllib.error.URLError, OSError) as e:
+            raise HumanizeError("can't reach %s at %s (%s)" % (self.backend, self.url, getattr(e, "reason", e)))
+
+    def complete(self, prompt, n, temperature, max_tokens, stop, seed=0):
+        outs = []
+        for i in range(n):
+            if self.backend == "ollama":
+                r = self._post("/api/generate", {
+                    "model": self.model, "prompt": prompt, "raw": True, "stream": False,
+                    "options": {"temperature": temperature, "top_p": 0.95, "num_predict": max_tokens,
+                                "stop": stop, "seed": seed + i, "repeat_penalty": 1.05}})
+                outs.append(r.get("response", ""))
+            else:
+                r = self._post("/v1/completions", {
+                    "model": self.model, "prompt": prompt, "max_tokens": max_tokens, "temperature": temperature,
+                    "top_p": 0.95, "stop": stop, "seed": seed + i})
+                outs.append((r.get("choices") or [{}])[0].get("text", ""))
+        return outs
+
+
+def _protect(text):
+    """Swap links, code, URLs, tags and bold spans for [[n]] so the model can't touch them."""
+    saved = []
+
+    def sub(mt):
+        saved.append(mt.group(0))
+        return "[[%d]]" % len(saved)
+    return PROTECT_RX.sub(sub, text), saved
+
+
+def _restore(text, saved):
+    return SLOT_RX.sub(lambda mt: saved[int(mt.group(1)) - 1] if 0 < int(mt.group(1)) <= len(saved) else mt.group(0), text)
+
+
+def _content_words(text):
+    return {w.lower().strip("'\u2019") for w in re.findall(r"[A-Za-z][A-Za-z'\u2019-]+|\d+(?:[.,]\d+)*%?", text)
+            if w.lower() not in FUNCTION_WORDS}
+
+
+def _para_facts(text):
+    d = Doc("p.md", text, "md")
+    f = extract_facts(d)
+    return set(f["number"]), set(f["name"]), set(f["quote"])
+
+
+def check_candidate(src, cand, doc_names, cfg):
+    """Return (ok, score, reason). src and cand are protected text (placeholders in place)."""
+    if not cand or "Draft:" in cand or "Rewrite:" in cand:
+        return False, 0, "empty or echoed the prompt"
+    sw, cw = len(src.split()), len(cand.split())
+    if cw < max(3, sw * 0.55) or cw > sw * 1.6 + 8:
+        return False, 0, "length %d vs %d words" % (cw, sw)
+    if sorted(SLOT_RX.findall(src)) != sorted(SLOT_RX.findall(cand)):
+        return False, 0, "lost or repeated a protected link or code span"
+    sn, sname, sq = _para_facts(src)
+    cn, cname, cq = _para_facts(cand)
+    if sn - cn:
+        return False, 0, "dropped number " + ", ".join(sorted(sn - cn))
+    if cn - sn:
+        return False, 0, "added number " + ", ".join(sorted(cn - sn))
+    low = cand.lower()
+    src_low = src.lower()
+    sname = sname | {x for x in doc_names if re.search(r"(?<![\w-])" + re.escape(x) + r"(?![\w-])", src_low)}
+    missing = [x for x in sname if not re.search(r"(?<![\w-])" + re.escape(x.lower()) + r"(?![\w-])", low)]
+    if missing:
+        return False, 0, "dropped name " + ", ".join(sorted(missing))
+    new = [x for x in cname - sname if x.lower() not in doc_names
+           and not re.search(r"(?<![\w-])" + re.escape(x.lower()) + r"(?![\w-])", src_low)]
+    if new:
+        return False, 0, "added name " + ", ".join(sorted(new))
+    if sq - cq:
+        return False, 0, "changed a quotation"
+    if EMDASH_RX.search(cand) and not EMDASH_RX.search(src):
+        return False, 0, "added a dash"
+    plain = lambda t: SLOT_RX.sub("it", t)  # noqa: E731  placeholders aren't tells
+    tells_src = len([f for f in audit_doc(Doc("s.md", plain(src), "md"), cfg) if RULES[f["rule"]][2] == "hit"])
+    tells = [f for f in audit_doc(Doc("c.md", plain(cand), "md"), cfg) if RULES[f["rule"]][2] == "hit"]
+    if any(RULES[f["rule"]][0] == "RES" for f in tells) or len(tells) > tells_src:
+        return False, 0, "added a tell (%s)" % ", ".join(sorted({f["rule"] for f in tells}))
+    scw, ccw = _content_words(src), _content_words(cand)
+    recall = len(scw & ccw) / max(len(scw), 1)
+    novel = len(ccw - scw) / max(len(ccw), 1)
+    added = ccw - scw
+    if recall < 0.5 or novel > 0.35 or len(added) > max(1, len(scw) // 5):
+        return False, 0, "meaning drifted (kept %.0f%%, added %s)" % (recall * 100, ", ".join(sorted(added)[:4]) or "nothing")
+    same = difflib.SequenceMatcher(None, src.lower(), cand.lower()).ratio()
+    if same > 0.9:
+        return False, 0, "barely changed"
+    score = recall - 0.6 * novel - 0.2 * len(tells) - 0.3 * max(0.0, same - 0.7)
+    return True, score, "kept %.0f%% of the content words" % (recall * 100)
+
+
+def _shots(sample_text):
+    """Few-shot prompt. With an author sample, their own sentences set the voice."""
+    head = HUMANIZE_HEAD
+    if sample_text:
+        paras = [" ".join(p.split()) for p in re.split(r"\n\s*\n", sample_text) if 12 <= len(p.split()) <= 90]
+        if paras:
+            head += "Some of the author's own writing, for their voice:\n\n" + "\n\n".join(paras[:4]) + "\n\n"
+    return head + "".join("Draft: %s\nRewrite: %s\n\n" % (d, r) for d, r in HUMANIZE_SHOTS)
+
+
+def humanize_text(text, model, cfg, candidates=6, temperature=0.9, seed=0, sample_text=None, log=None):
+    """Rewrite each prose paragraph with the base model. Returns (new_text, report)."""
+    doc = Doc("h.md", text, "md")
+    names = {n.lower() for n in extract_facts(doc)["name"]}
+    prefix = _shots(sample_text)
+    edits, report = [], []
+    for b in doc.blocks:
+        if b["kind"] not in ("para", "item") or b["words"] < 4:
+            continue
+        orig = text[b["start"]:b["end"]]
+        if orig.lstrip().startswith(("|", ">", "<!--")):
+            continue
+        lead = re.match(r"^\s*(?:[-*+]|\d{1,3}[.)])\s+(?:\[[ xX]\]\s+)?", orig) if b["kind"] == "item" else None
+        lead = lead.group(0) if lead else ""
+        body = " ".join(orig[len(lead):].split())
+        prot, saved = _protect(body)
+        if len(_content_words(SLOT_RX.sub(" ", prot))) < 3:
+            continue
+        prompt = prefix + "Draft: %s\nRewrite:" % prot
+        best, best_s, reasons = None, -9.0, []
+        for rnd in range(3):
+            # each round runs hotter, so a model that keeps copying the draft is pushed to reword it
+            outs = model.complete(prompt, candidates, temperature + 0.15 * rnd, int(len(prot.split()) * 2.2) + 30,
+                                  ["\nDraft:", "\n\n", "\nRewrite:"], seed=seed + rnd * 97 + len(report) * 1009)
+            for o in outs:
+                cand = " ".join(o.strip().split())
+                ok, sc, why = check_candidate(prot, cand, names, cfg)
+                reasons.append(why)
+                if ok and sc > best_s:
+                    best, best_s = cand, sc
+            if best is not None:
+                break
+        line = doc.line_of(b["start"])
+        if best is None:
+            common = max(set(reasons), key=reasons.count) if reasons else "no candidates"
+            report.append({"line": line, "status": "kept", "reason": common})
+        else:
+            new = lead + _restore(best, saved)
+            edits.append((b["start"], b["end"], new))
+            report.append({"line": line, "status": "rewritten", "reason": "", "before": body, "after": new[len(lead):]})
+        if log:
+            log(report[-1])
+    out = text
+    for s, e, new in sorted(edits, reverse=True):
+        out = out[:s] + new + out[e:]
+    return out, report
+
+
+def cmd_humanize(args):
+    cfg, _ = load_config(args.config)
+    if not os.path.isfile(args.file):
+        _die("unbot: no such file: %s" % args.file)
+    text = read_file(args.file)
+    sample = None
+    if args.sample:
+        files = [f for f in discover([args.sample], Config()) if f != "-"]
+        sample = "\n\n".join(read_file(f) for f in files) if files else None
+    model = BaseModel(args.model, args.url, args.backend)
+    c = Color(_use_color(args) and not args.quiet)
+    if not args.quiet:
+        print(c("1", "unbot humanize") + c("2", "  %s with %s (%s at %s)" % (args.file, args.model, model.backend, model.url)),
+              file=sys.stderr)
+
+    def log(r):
+        if args.quiet:
+            return
+        if r["status"] == "rewritten":
+            print("  " + c("32", "rewrote") + "  line %d" % r["line"], file=sys.stderr)
+        else:
+            print("  " + c("33", "kept   ") + "  line %d  %s" % (r["line"], c("2", r["reason"])), file=sys.stderr)
+    try:
+        out, report = humanize_text(text, model, cfg, args.candidates, args.temperature, args.seed, sample, log)
+    except HumanizeError as e:
+        hint = ("\nStart a base model first, for example:\n  ollama pull %s\nor point --url at any server with an "
+                "OpenAI-style /v1/completions endpoint serving a base (not instruct) model." % HUMANIZE_DEFAULT_MODEL)
+        _die("unbot: %s%s" % (e, hint))
+    dest = args.out or (args.file if args.write else None)
+    if dest:
+        with open(dest, "w", encoding="utf-8", newline="") as fh:
+            fh.write(out)
+    else:
+        sys.stdout.write(out)
+    done = sum(1 for r in report if r["status"] == "rewritten")
+    tmp_dir = None
+    if not args.quiet:
+        import tempfile
+        tmp_dir = tempfile.mkdtemp(prefix="unbot-")
+        a = os.path.join(tmp_dir, "before" + os.path.splitext(args.file)[1])
+        b = os.path.join(tmp_dir, "after" + os.path.splitext(args.file)[1])
+        with open(a, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        with open(b, "w", encoding="utf-8") as fh:
+            fh.write(out)
+        r = run_verify(a, b, cfg)
+        print("", file=sys.stderr)
+        print("  Rewrote %d of %d paragraphs. Facts kept %d of %d. Score %d -> %d." % (
+            done, len(report), r["facts"]["kept"], r["facts"]["total"], r["before"]["score"], r["after"]["score"]),
+            file=sys.stderr)
+        for d in r["facts"]["dropped"]:
+            print("  " + c("31", "dropped") + " %s %r" % (d["kind"], d["value"]), file=sys.stderr)
+        kept = len(report) - done
+        if kept:
+            print(c("2", "  Kept paragraphs still read as the original model wrote them; detectors judge the whole text."),
+                  file=sys.stderr)
+        for fn in (a, b):
+            os.remove(fn)
+        os.rmdir(tmp_dir)
+        if r["facts"]["dropped"]:
+            return 1
+    return 0
+
+
+# --------------------------------------------------------------------------
 # CLI
 # --------------------------------------------------------------------------
 
@@ -2261,6 +2542,22 @@ def build_parser():
     vo.add_argument("--format", choices=["text", "json"], default="text")
     vo.add_argument("--no-color", action="store_true")
     vo.set_defaults(func=cmd_voice)
+
+    h = sub.add_parser("humanize", help="rewrite prose with a local base model so it stops reading as assistant output")
+    h.add_argument("file")
+    h.add_argument("--model", default=HUMANIZE_DEFAULT_MODEL, help="a base (pretrained, not instruct) model")
+    h.add_argument("--url", help="server URL (default: $OLLAMA_HOST or http://localhost:11434)")
+    h.add_argument("--backend", choices=["ollama", "openai"], help="API style; default ollama on port 11434, else openai")
+    h.add_argument("--candidates", type=int, default=6, help="candidates per paragraph (default 6)")
+    h.add_argument("--temperature", type=float, default=0.9)
+    h.add_argument("--seed", type=int, default=0)
+    h.add_argument("--sample", metavar="FILE", help="the author's own writing, to set the voice")
+    h.add_argument("--write", action="store_true", help="rewrite the file in place")
+    h.add_argument("--out", metavar="FILE", help="write the result here")
+    h.add_argument("--quiet", action="store_true", help="no progress or summary")
+    h.add_argument("--config")
+    h.add_argument("--no-color", action="store_true")
+    h.set_defaults(func=cmd_humanize)
     return p
 
 
@@ -2272,7 +2569,7 @@ def main(argv=None):
             pass
     parser = build_parser()
     argv = sys.argv[1:] if argv is None else argv
-    if argv and argv[0] not in ("audit", "fix", "guard", "badge", "rules", "explain", "verify", "voice", "-h", "--help", "--version"):
+    if argv and argv[0] not in ("audit", "fix", "guard", "badge", "rules", "explain", "verify", "voice", "humanize", "-h", "--help", "--version"):
         argv = ["audit"] + list(argv)
     args = parser.parse_args(argv)
     if not getattr(args, "func", None):

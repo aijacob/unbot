@@ -4,7 +4,7 @@ description: Find and remove the tells of AI-generated writing, then rewrite fla
 license: MIT
 metadata:
   author: Athul Iyju Jacob
-  version: 1.1.1
+  version: 1.2.0
   homepage: https://github.com/aijacob/unbot
 ---
 
@@ -84,6 +84,18 @@ It must pass. A dropped or changed number, name, date, quote or link is an error
 - **A file:** read the whole current file first, even one you wrote earlier in the session, and in chunks if it is long. Change prose only; code, commands, paths, front matter and link targets stay as they are. Report how many sections you reviewed and name any you could not cover.
 - **Inside another task** (a commit message, a PR description, a doc you are writing): return only the final text.
 
+### When the text has to pass an AI detector
+
+Detectors such as ZeroGPT and GPTZero are trained classifiers. They react to how instruction-tuned models write, not to the tells above, so your rewrite will still score as AI however clean it reads: you are an instruction-tuned model. If the user needs the text to pass a detector:
+
+1. Finish the rewrite and `verify` as usual.
+2. Run `python3 scripts/unbot.py humanize rewrite.md --out final.md`. It needs a local base model (pretrained, not instruction-tuned), for example `ollama pull llama3.2:3b-text-q4_K_M`, or `--url` pointing at any server with an OpenAI-style `/v1/completions` endpoint serving one. Add `--sample` with the author's own writing when you have it.
+3. Run `verify original.md final.md`. It must pass.
+4. Don't edit the humanized text yourself. Every sentence you touch reads as AI again. If a paragraph came out wrong, run humanize again with another `--seed`, or change the single word by hand.
+5. Tell the user which paragraphs humanize kept unchanged. Detectors judge the whole text, so a kept paragraph can pull the score back up.
+
+If no base model is available, say so. Don't promise that rewording will get past a detector; it doesn't.
+
 ## Step 4: Guard mode
 
 Install writing rules into the file the agent reads, so new text comes out clean:
@@ -99,7 +111,7 @@ The block sits between `unbot:start` and `unbot:end` markers and updates in plac
 Add the GitHub Action to a workflow. It writes the report to the job summary, annotates the lines in the PR and fails below the threshold:
 
 ```yaml
-- uses: aijacob/unbot@v1.1.1
+- uses: aijacob/unbot@v1.2.0
   with:
     paths: "README.md docs/"
     fail-under: 80
@@ -123,5 +135,5 @@ Then show the diff or the rewritten text. Quote the original wording when you ex
 ## What unbot is not
 
 - **Not an AI detector.** It cannot tell who wrote a text, and you must never claim it can. It finds style patterns that make writing read as generated.
-- **Not a detector-evasion tool.** If the user wants to pass off work as their own where that breaks a rule (coursework, a publication with an AI policy), say plainly that unbot improves writing quality and is not a way around disclosure rules, then help with the editing only if it fits those rules.
+- **Not a way around disclosure rules.** `humanize` is for the user's own copy: launch posts, docs, marketing. If they want to pass off work as their own where that breaks a rule (coursework, a publication with an AI policy), say plainly that unbot doesn't help with that, and don't run `humanize` for it.
 - **Not a style guide replacement.** House style wins. Disable rules that conflict with it in `.unbot.json`.

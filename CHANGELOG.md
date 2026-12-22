@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.2.0 (2026-12-22)
+
+Text an assistant rewrote to pass every unbot rule still scored 100% AI on ZeroGPT. This release finds out why and adds a way through.
+
+Added
+
+- `unbot humanize FILE` rewrites each paragraph with a local base model (pretrained, never instruction-tuned) through Ollama's raw mode or any OpenAI-style `/v1/completions` server. It protects links, code, URLs, HTML and bold spans with placeholders, makes several candidates per paragraph, and throws away any that drop or add a number or name, change a quotation, lose a placeholder, add a dash or a tell, drift in meaning, or barely change. It keeps a paragraph as it was when nothing passes, says which ones, and runs `verify` on the result. `--sample` puts the author's own writing in the prompt.
+- `references/detectors.md`: how AI detectors work (perplexity, burstiness, GLTR, Binoculars, trained classifiers), what we measured on ZeroGPT and open detectors, and the papers behind `humanize`.
+- The skill knows when to use `humanize`, tells the user which paragraphs it kept, and doesn't edit the result afterwards.
+
+Findings
+
+- ZeroGPT isn't scoring perplexity. The cleaned launch post was the least predictable text in our test set and still scored 100%. Lowercase, typos, synonyms, run-on sentences and a chattier rewrite by an assistant also stayed at 100%.
+- A base-model rewrite of the same post scored {{H_ZG}}. Hand-editing one of its sentences with an assistant brought that sentence back as AI.
+
 ## 1.1.1 (2026-12-11)
 
 Fixed

@@ -10,7 +10,7 @@
       "name": "unbot",
       "source": "./",
       "description": "Detects and fixes AI-writing tells (chatbot residue, not-X-but-Y contrasts, staged openers, one-line closers, em dashes, buzzwords, rule-of-three rhythm), verifies rewrites keep every fact, and matches the author's voice.",
-      "version": "1.1.1",
+      "version": "1.2.0",
       "category": "productivity",
       "keywords": [
         "writing",

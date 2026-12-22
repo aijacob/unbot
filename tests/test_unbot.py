@@ -697,6 +697,95 @@ class TestConfigFiles(unittest.TestCase):
         self.assertEqual(code, 0, err)
 
 
+class FakeModel:
+    """Stands in for a base model: returns scripted candidates in order."""
+
+    def __init__(self, outputs):
+        self.outputs = list(outputs)
+        self.prompts = []
+
+    def complete(self, prompt, n, temperature, max_tokens, stop, seed=0):
+        self.prompts.append(prompt)
+        out, self.outputs = self.outputs[:n], self.outputs[n:]
+        return out + [""] * (n - len(out))
+
+
+class TestHumanize(unittest.TestCase):
+    CFG = unbot.Config()
+
+    def check(self, src, cand):
+        return unbot.check_candidate(src, cand, set(), self.CFG)
+
+    def test_protect_and_restore(self):
+        text = "See [the docs](https://a.example/d) and run `make test` at https://b.example now."
+        prot, saved = unbot._protect(text)
+        self.assertEqual(prot, "See [[1]] and run [[2]] at [[3]] now.")
+        self.assertEqual(unbot._restore(prot, saved), text)
+
+    def test_candidate_rules(self):
+        src = "Last spring Acme cut build times from 14 minutes to 6 for 1,200 teams."
+        self.assertTrue(self.check(src, "Build times at Acme went from 14 minutes to 6 for 1,200 teams last spring.")[0])
+        self.assertIn("dropped number", self.check(src, "Last spring Acme cut build times from 14 minutes for 1,200 teams.")[2])
+        self.assertIn("added number", self.check(src, "Last spring Acme cut build times from 14 minutes to 6 for 1,200 teams in 2024.")[2])
+        self.assertIn("dropped name", self.check(src, "Build times went from 14 minutes to 6 for 1,200 teams last spring.")[2])
+        self.assertIn("added name", self.check(src, "Last spring Acme, backed by Google, cut build times from 14 to 6 minutes for 1,200 teams.")[2])
+        self.assertIn("barely changed", self.check(src, src)[2])
+
+    def test_rejects_drift_dashes_tells_and_lost_placeholders(self):
+        src = "It reviews pull requests on [[1]] and suggests fixes you can apply in one click."
+        self.assertIn("lost or repeated", self.check(src, "It reviews pull requests and suggests fixes you can apply in one click.")[2])
+        self.assertIn("meaning drifted", self.check(src, "It reviews pull requests on [[1]], fixes typos, writes tests, and helps you deploy apps.")[2])
+        self.assertIn("added a dash", self.check(src, "On [[1]] it reviews pull requests " + DASH + " and suggests one-click fixes.")[2])
+        self.assertIn("added a tell", self.check(src, "It seamlessly reviews pull requests on [[1]] and suggests fixes you apply in one click.")[2])
+
+    def test_humanize_text_rewrites_and_keeps(self):
+        text = ("# Title\n\nAcme cut build times from 14 minutes to 6 in March.\n\n"
+                "```\nmake test\n```\n\nSee [the docs](https://a.example/docs) for setup steps on Linux.\n")
+        model = FakeModel([
+            "Acme cut build times to 6 minutes in March.",                      # dropped 14: rejected
+            "In March Acme got build times down from 14 minutes to 6.",         # good
+        ] + [""] * 4 + ["Setup steps for Linux are in [[1]]."] + [""] * 20)
+        out, report = unbot.humanize_text(text, model, self.CFG, candidates=6)
+        self.assertIn("In March Acme got build times down from 14 minutes to 6.", out)
+        self.assertIn("Setup steps for Linux are in [the docs](https://a.example/docs).", out)
+        self.assertIn("```\nmake test\n```", out)
+        self.assertTrue(out.startswith("# Title\n\n"))
+        self.assertEqual([r["status"] for r in report], ["rewritten", "rewritten"])
+        self.assertIn("Rewrite:", model.prompts[0])
+        self.assertNotIn("https://a.example", "".join(model.prompts))
+
+    def test_paragraph_kept_when_no_candidate_passes(self):
+        text = "Acme cut build times from 14 minutes to 6 in March.\n"
+        out, report = unbot.humanize_text(text, FakeModel([]), self.CFG, candidates=3)
+        self.assertEqual(out, text)
+        self.assertEqual(report[0]["status"], "kept")
+
+    def test_list_items_keep_their_marker(self):
+        text = "- Acme cut build times from 14 minutes to 6 in March.\n"
+        out, _ = unbot.humanize_text(text, FakeModel(["In March Acme got build times down from 14 minutes to 6."]),
+                                     self.CFG, candidates=1)
+        self.assertEqual(out, "- In March Acme got build times down from 14 minutes to 6.\n")
+
+    def test_author_sample_goes_into_the_prompt(self):
+        model = FakeModel([])
+        sample = "I ship small things and I write about them on weekends, mostly late at night with too much coffee."
+        unbot.humanize_text("Acme cut build times from 14 minutes to 6 in March.\n", model, self.CFG, 1, sample_text=sample)
+        self.assertIn("too much coffee", model.prompts[0])
+
+    def test_cli_explains_a_missing_server(self):
+        d = tempfile.mkdtemp()
+        try:
+            path = os.path.join(d, "a.md")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("Acme cut build times from 14 minutes to 6 in March.\n")
+            code, out, err = run_cli("humanize", path, "--url", "http://127.0.0.1:9", "--quiet")
+            self.assertEqual(code, 2)
+            self.assertIn("can't reach", err)
+            self.assertIn("ollama pull", err)
+        finally:
+            shutil.rmtree(d)
+
+
 class TestOwnDocs(unittest.TestCase):
     """unbot's own prose must pass unbot."""
 
