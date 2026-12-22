@@ -772,6 +772,12 @@ class TestHumanize(unittest.TestCase):
         unbot.humanize_text("Acme cut build times from 14 minutes to 6 in March.\n", model, self.CFG, 1, sample_text=sample)
         self.assertIn("too much coffee", model.prompts[0])
 
+    def test_run_check_reads_the_last_number(self):
+        cmd = '%s -c "import sys; t=sys.stdin.read(); print(\'ai score:\', len(t))"' % sys.executable
+        self.assertEqual(unbot.run_check(cmd, "abcd"), 4.0)
+        with self.assertRaises(unbot.HumanizeError):
+            unbot.run_check('%s -c "print(\'no score\')"' % sys.executable, "x")
+
     def test_cli_explains_a_missing_server(self):
         d = tempfile.mkdtemp()
         try:

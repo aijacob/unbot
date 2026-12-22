@@ -2155,10 +2155,12 @@ def check_candidate(src, cand, doc_names, cfg):
     if recall < 0.5 or novel > 0.35 or len(added) > max(1, len(scw) // 5):
         return False, 0, "meaning drifted (kept %.0f%%, added %s)" % (recall * 100, ", ".join(sorted(added)[:4]) or "nothing")
     same = difflib.SequenceMatcher(None, src.lower(), cand.lower()).ratio()
-    if same > 0.9:
+    if same > 0.8:
         return False, 0, "barely changed"
-    score = recall - 0.6 * novel - 0.2 * len(tells) - 0.3 * max(0.0, same - 0.7)
-    return True, score, "kept %.0f%% of the content words" % (recall * 100)
+    # Every survivor keeps the facts. Among them, prefer the one that rewords the most: wording
+    # close to the draft carries the draft's fingerprint, and detectors read the fingerprint.
+    score = (1.0 - same) + 0.3 * recall - 0.5 * novel - 0.2 * len(tells)
+    return True, score, "kept %.0f%% of the content words, %.0f%% reworded" % (recall * 100, (1 - same) * 100)
 
 
 def _shots(sample_text):
@@ -2219,6 +2221,19 @@ def humanize_text(text, model, cfg, candidates=6, temperature=0.9, seed=0, sampl
     return out, report
 
 
+def run_check(cmd, text):
+    """Run the user's detector command: text on stdin, a 0-100 AI score as the last number it prints."""
+    import subprocess
+    try:
+        p = subprocess.run(cmd, shell=True, input=text, capture_output=True, text=True, timeout=300)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise HumanizeError("--check command failed: %s" % e)
+    nums = re.findall(r"-?\d+(?:\.\d+)?", p.stdout)
+    if p.returncode != 0 or not nums:
+        raise HumanizeError("--check command printed no score (exit %d): %s" % (p.returncode, (p.stderr or p.stdout)[:200]))
+    return float(nums[-1])
+
+
 def cmd_humanize(args):
     cfg, _ = load_config(args.config)
     if not os.path.isfile(args.file):
@@ -2242,7 +2257,24 @@ def cmd_humanize(args):
         else:
             print("  " + c("33", "kept   ") + "  line %d  %s" % (r["line"], c("2", r["reason"])), file=sys.stderr)
     try:
-        out, report = humanize_text(text, model, cfg, args.candidates, args.temperature, args.seed, sample, log)
+        best = None
+        for v in range(max(1, args.variants)):
+            if args.variants > 1 and not args.quiet:
+                print(c("2", "  variant %d of %d" % (v + 1, args.variants)), file=sys.stderr)
+            out_v, report_v = humanize_text(text, model, cfg, args.candidates, args.temperature,
+                                            args.seed + v * 7919, sample, log)
+            done_v = sum(1 for r in report_v if r["status"] == "rewritten")
+            score = run_check(args.check, out_v) if args.check else None
+            if args.check and not args.quiet:
+                print("  " + c("1", "check") + "    variant %d scored %s" % (v + 1, "%.1f" % score if score is not None else "?"),
+                      file=sys.stderr)
+            key = (score if score is not None else 0.0, -done_v)
+            if best is None or key < best[0]:
+                best = (key, out_v, report_v, score)
+        _, out, report, best_score = best
+        if args.check and not args.quiet:
+            print("  kept the variant that scored %s" % ("%.1f" % best_score if best_score is not None else "?"),
+                  file=sys.stderr)
     except HumanizeError as e:
         hint = ("\nStart a base model first, for example:\n  ollama pull %s\nor point --url at any server with an "
                 "OpenAI-style /v1/completions endpoint serving a base (not instruct) model." % HUMANIZE_DEFAULT_MODEL)
@@ -2552,6 +2584,9 @@ def build_parser():
     h.add_argument("--temperature", type=float, default=0.9)
     h.add_argument("--seed", type=int, default=0)
     h.add_argument("--sample", metavar="FILE", help="the author's own writing, to set the voice")
+    h.add_argument("--variants", type=int, default=1, help="make this many full rewrites and keep the best (default 1)")
+    h.add_argument("--check", metavar="CMD", help="detector command: gets the text on stdin, prints a 0-100 AI score; "
+                   "the lowest-scoring variant wins")
     h.add_argument("--write", action="store_true", help="rewrite the file in place")
     h.add_argument("--out", metavar="FILE", help="write the result here")
     h.add_argument("--quiet", action="store_true", help="no progress or summary")
