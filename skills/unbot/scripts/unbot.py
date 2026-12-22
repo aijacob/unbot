@@ -2321,8 +2321,12 @@ def _shots(sample_text, loose=False):
     return head + "".join("Draft: %s\nRewrite: %s\n\n" % (d, r) for d, r in (HUMANIZE_LOOSE_SHOTS if loose else HUMANIZE_SHOTS))
 
 
-def humanize_text(text, model, cfg, candidates=6, temperature=0.9, seed=0, sample_text=None, log=None, keep=()):
+def humanize_text(text, model, cfg, candidates=6, temperature=0.9, seed=0, sample_text=None, log=None, keep=(),
+                  want=1):
     """Rewrite each prose paragraph with the base model. Returns (new_text, report).
+
+    want: keep sampling (up to four rounds) until a paragraph has this many passing versions. All of them
+    are in the report, best first.
 
     keep: extra words that must survive wherever they appear, such as a product name written in lower case."""
     doc = Doc("h.md", text, "md")
@@ -2341,7 +2345,7 @@ def humanize_text(text, model, cfg, candidates=6, temperature=0.9, seed=0, sampl
         prot, saved = _protect(body)
         if len(_content_words(SLOT_RX.sub(" ", prot))) < 3:
             continue
-        best, best_s, reasons = None, -9.0, []
+        passed, reasons = {}, []
         for rnd in range(4):
             # Rounds alternate between the plain and the chatty examples and run hotter as they go,
             # so a model that keeps copying the draft is pushed to reword it.
@@ -2352,24 +2356,44 @@ def humanize_text(text, model, cfg, candidates=6, temperature=0.9, seed=0, sampl
                 cand = " ".join(o.strip().split())
                 ok, sc, why = check_candidate(prot, cand, names, cfg)
                 reasons.append(why)
-                if ok and sc > best_s:
-                    best, best_s = cand, sc
-            if best is not None:
+                if ok:
+                    passed[cand] = sc
+            if len(passed) >= want:
                 break
         line = doc.line_of(b["start"])
-        if best is None:
+        if not passed:
             common = max(set(reasons), key=reasons.count) if reasons else "no candidates"
-            report.append({"line": line, "status": "kept", "reason": common})
+            report.append({"line": line, "status": "kept", "reason": common, "before": orig, "options": []})
         else:
-            new = lead + _restore(best, saved)
-            edits.append((b["start"], b["end"], new))
-            report.append({"line": line, "status": "rewritten", "reason": "", "before": body, "after": new[len(lead):]})
+            options = [lead + _restore(x, saved) for x in sorted(passed, key=passed.get, reverse=True)]
+            edits.append((b["start"], b["end"], options[0]))
+            report.append({"line": line, "status": "rewritten", "reason": "", "before": orig, "after": options[0], "options": options})
         if log:
             log(report[-1])
     out = text
     for s, e, new in sorted(edits, reverse=True):
         out = out[:s] + new + out[e:]
     return out, report
+
+
+def apply_options(text, data):
+    """Build the text from an --options file: "pick" is the 1-based option, or 0 to keep the paragraph as it was."""
+    if not isinstance(data, dict) or not isinstance(data.get("paragraphs"), list):
+        raise HumanizeError("not a file written by humanize --options")
+    out, pos = [], 0
+    for k, para in enumerate(data["paragraphs"], 1):
+        try:
+            before, options, pick = para["before"], para["options"], int(para["pick"])
+        except (KeyError, TypeError, ValueError):
+            raise HumanizeError("paragraph %d needs before, options and a number in pick" % k)
+        if not 0 <= pick <= len(options):
+            raise HumanizeError("paragraph %d has %d options, so pick can't be %d" % (k, len(options), pick))
+        i = text.find(before, pos)
+        if i < 0:
+            raise HumanizeError("paragraph %d isn't in the file any more; run --options again" % k)
+        out += [text[pos:i], options[pick - 1] if pick else before]
+        pos = i + len(before)
+    return "".join(out) + text[pos:]
 
 
 def run_check(cmd, text):
@@ -2390,6 +2414,13 @@ def cmd_humanize(args):
     if not os.path.isfile(args.file):
         _die("unbot: no such file: %s" % args.file)
     text = read_file(args.file)
+    if args.apply:
+        try:
+            with open(args.apply, encoding="utf-8") as fh:
+                out = apply_options(text, json.load(fh))
+        except (OSError, ValueError, HumanizeError) as e:
+            _die("unbot: %s: %s" % (args.apply, e))
+        return _finish_humanize(args, cfg, text, out, None)
     sample = None
     if args.sample:
         files = [f for f in discover([args.sample], Config()) if f != "-"]
@@ -2407,14 +2438,26 @@ def cmd_humanize(args):
             print("  " + c("32", "rewrote") + "  line %d" % r["line"], file=sys.stderr)
         else:
             print("  " + c("33", "kept   ") + "  line %d  %s" % (r["line"], c("2", r["reason"])), file=sys.stderr)
+    keep = [k.strip() for k in (args.keep or "").split(",")]
     try:
+        if args.options:
+            _, report = humanize_text(text, model, cfg, args.candidates, args.temperature, args.seed, sample, log, keep=keep, want=4)
+            with open(args.options, "w", encoding="utf-8") as fh:
+                json.dump({"file": args.file, "paragraphs": [
+                    {"line": r["line"], "before": r["before"], "pick": 1 if r["options"] else 0, "options": r["options"][:8],
+                     **({"kept_because": r["reason"]} if not r["options"] else {})} for r in report]}, fh, indent=2, ensure_ascii=False)
+                fh.write("\n")
+            if not args.quiet:
+                print("\n  Wrote %s. Set each \"pick\" to the option that says what the paragraph says (0 keeps it), then run\n"
+                      "  unbot humanize %s --apply %s --out FILE" % (args.options, args.file, args.options), file=sys.stderr)
+            return 0
         best = None
         for v in range(max(1, args.variants)):
             if args.variants > 1 and not args.quiet:
                 print(c("2", "  variant %d of %d" % (v + 1, args.variants)), file=sys.stderr)
             out_v, report_v = humanize_text(text, model, cfg, args.candidates, args.temperature,
                                             args.seed + v * 7919, sample, log,
-                                            keep=[k.strip() for k in (args.keep or "").split(",")])
+                                            keep=keep)
             done_v = sum(1 for r in report_v if r["status"] == "rewritten")
             score = run_check(args.check, out_v) if args.check else None
             if args.check and not args.quiet:
@@ -2431,13 +2474,18 @@ def cmd_humanize(args):
         hint = ("\nStart a base model first, for example:\n  ollama pull %s\nor point --url at any server with an "
                 "OpenAI-style /v1/completions endpoint serving a base (not instruct) model." % HUMANIZE_DEFAULT_MODEL)
         _die("unbot: %s%s" % (e, hint))
+    return _finish_humanize(args, cfg, text, out, report)
+
+
+def _finish_humanize(args, cfg, text, out, report):
+    c = Color(_use_color(args) and not args.quiet)
     dest = args.out or (args.file if args.write else None)
     if dest:
         with open(dest, "w", encoding="utf-8", newline="") as fh:
             fh.write(out)
     else:
         sys.stdout.write(out)
-    done = sum(1 for r in report if r["status"] == "rewritten")
+    done = sum(1 for r in report or [] if r["status"] == "rewritten")
     tmp_dir = None
     if not args.quiet:
         import tempfile
@@ -2450,12 +2498,18 @@ def cmd_humanize(args):
             fh.write(out)
         r = run_verify(a, b, cfg)
         print("", file=sys.stderr)
-        print("  Rewrote %d of %d paragraphs. Facts kept %d of %d. Score %d -> %d." % (
-            done, len(report), r["facts"]["kept"], r["facts"]["total"], r["before"]["score"], r["after"]["score"]),
+        did = "Rewrote %d of %d paragraphs. " % (done, len(report)) if report is not None else ""
+        print("  %sFacts kept %d of %d. Score %d -> %d." % (
+            did, r["facts"]["kept"], r["facts"]["total"], r["before"]["score"], r["after"]["score"]),
             file=sys.stderr)
         for d in r["facts"]["dropped"]:
             print("  " + c("31", "dropped") + " %s %r" % (d["kind"], d["value"]), file=sys.stderr)
-        kept = len(report) - done
+        for m in r["meaning"][:6]:
+            print("  " + c("33", "check  ") + "  line %d  %s %s: %r" % (m["line"], m["change"], m["kind"], m["value"]), file=sys.stderr)
+        if done:
+            print(c("2", "  Read it against the original: the checks cover facts, not whether each sentence still makes sense."),
+                  file=sys.stderr)
+        kept = len(report or []) - done
         if kept:
             print(c("2", "  Kept paragraphs still read as the original model wrote them; detectors judge the whole text."),
                   file=sys.stderr)
@@ -2737,6 +2791,8 @@ def build_parser():
     h.add_argument("--seed", type=int, default=0)
     h.add_argument("--sample", metavar="FILE", help="the author's own writing, to set the voice")
     h.add_argument("--keep", metavar="WORDS", help="comma-separated words that must survive, e.g. a lower-case product name")
+    h.add_argument("--options", metavar="JSON", help="write every version that passes, per paragraph, so you can pick; then run --apply")
+    h.add_argument("--apply", metavar="JSON", help="build the text from an --options file (no model needed)")
     h.add_argument("--variants", type=int, default=1, help="make this many full rewrites and keep the best (default 1)")
     h.add_argument("--check", metavar="CMD", help="detector command: gets the text on stdin, prints a 0-100 AI score; "
                    "the lowest-scoring variant wins")

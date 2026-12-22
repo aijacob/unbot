@@ -93,10 +93,11 @@ It must pass. Look at every line under **Meaning** too: it lists sentences where
 Detectors such as ZeroGPT and GPTZero are trained classifiers. They react to how instruction-tuned models write, not to the tells above, so your rewrite will still score as AI however clean it reads: you are an instruction-tuned model. If the user needs the text to pass a detector:
 
 1. Finish the rewrite and `verify` as usual.
-2. Run `python3 scripts/unbot.py humanize rewrite.md --out final.md`. It needs a local base model (pretrained, not instruction-tuned), for example `ollama pull llama3.2:3b-text-q4_K_M`, or `--url` pointing at any server with an OpenAI-style `/v1/completions` endpoint serving one. Add `--sample` with the author's own writing when you have it.
-3. Run `verify original.md final.md`. It must pass.
-4. Don't edit the humanized text yourself. Every sentence you touch reads as AI again. If a paragraph came out wrong, run humanize again with another `--seed`, or change the single word by hand.
-5. Tell the user which paragraphs humanize kept unchanged. Detectors judge the whole text, so a kept paragraph can pull the score back up.
+2. Run `python3 scripts/unbot.py humanize rewrite.md --options options.json`. It needs a local base model (pretrained, not instruction-tuned), for example `ollama pull llama3.2:3b-text-q4_K_M`, or `--url` pointing at any server with an OpenAI-style `/v1/completions` endpoint serving one. Add `--sample` with the author's own writing when you have it, and `--keep` with product names written in lower case.
+3. Read every option against its original paragraph and set `pick` to the one that says the same thing and makes sense. A small base model often writes a sentence that keeps every name and number and still means something else, or nothing. Choosing is safe; rewording isn't. If no option is right, run it again with another `--seed`, or set `pick` to 0 to keep the paragraph.
+4. Run `python3 scripts/unbot.py humanize rewrite.md --apply options.json --out final.md`, then `verify original.md final.md`. It must pass.
+5. Don't edit the humanized text yourself. Every sentence you touch reads as AI again. Ask the user to change a word by hand if one is wrong, or better, to type that sentence themselves.
+6. Tell the user which paragraphs were kept unchanged. Detectors judge the whole text, so a kept paragraph can pull the score back up.
 
 If no base model is available, say so. Don't promise that rewording will get past a detector; it doesn't.
 

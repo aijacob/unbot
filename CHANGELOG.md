@@ -6,14 +6,18 @@ Text an assistant rewrote to pass every unbot rule still scored 100% AI on ZeroG
 
 Added
 
-- `unbot humanize FILE` rewrites each paragraph with a local base model (pretrained, never instruction-tuned) through Ollama's raw mode or any OpenAI-style `/v1/completions` server. It protects links, code, URLs, HTML and bold spans with placeholders, makes several candidates per paragraph, and throws away any that drop or add a number or name, change a quotation, lose a placeholder, add a dash or a tell, drift in meaning, or barely change. It keeps a paragraph as it was when nothing passes, says which ones, and runs `verify` on the result. `--sample` puts the author's own writing in the prompt.
+- `unbot humanize FILE` rewrites each paragraph with a local base model (pretrained, never instruction-tuned) through Ollama's raw mode or any OpenAI-style `/v1/completions` server. It protects links, code, URLs, HTML and bold spans with placeholders, makes several candidates per paragraph, and throws away any that drop or add a number or name, change a quotation, lose a placeholder, add a dash or a tell, drift in meaning, or barely change. It keeps a paragraph as it was when nothing passes, says which ones, and runs `verify` on the result. `--sample` puts the author's own writing in the prompt. `--options` writes every passing version of each paragraph to a file so you or your agent can pick the one that says the right thing, and `--apply` builds the text from the picks.
 - `references/detectors.md`: how AI detectors work (perplexity, burstiness, GLTR, Binoculars, trained classifiers), what we measured on ZeroGPT and open detectors, and the papers behind `humanize`.
+- `unbot verify` has a **Meaning** section: sentences where a negation, a "may" or a limit such as "only" was lost or added. It points at places to check and doesn't fail the run.
+- Five new rules (60 in all): `RES008` invisible characters (auto-fixable; emoji, Persian and right-to-left text are left alone), `RES009` a model's working notes left in the text, `PHR015` "In other words", `PHR016` "There are several factors to consider", `PHR017` "The data tells us". The last three are weak and count only next to another tell. `PHR005`, `PHR010` and `PHR012` also catch "Sound familiar?", "That's the kind of X that changes" and "We're thrilled to announce".
+- `references/human-signals.md`: what to protect in a draft, what never to flag, what to add when a text is clean but flat, and how to check your own rewrite. Drawn from blader/humanizer 5.0, aihxp/humanizer, Aboudjem/humanizer-skill, harshaneel/humanize and gabelul/slopbuster.
+- For a personal text with no writing sample, the skill asks the author two or three short questions and uses the answers close to word for word. For pasted text it now returns only the finished rewrite.
 - The skill knows when to use `humanize`, tells the user which paragraphs it kept, and doesn't edit the result afterwards.
 
 Findings
 
 - ZeroGPT isn't scoring perplexity. The cleaned launch post was the least predictable text in our test set and still scored 100%. Lowercase, typos, synonyms, run-on sentences and a chattier rewrite by an assistant also stayed at 100%.
-- A base-model rewrite of the same post scored {{H_ZG}}. Hand-editing one of its sentences with an assistant brought that sentence back as AI.
+- A base-model rewrite of the same post scored 15%, 16% and 41% in the three runs where every paragraph was reworded, and 69% to 100% in the six where one or more paragraphs stayed as they were. Hand-editing one of its sentences with an assistant brought that sentence back as AI.
 
 ## 1.1.1 (2026-12-11)
 

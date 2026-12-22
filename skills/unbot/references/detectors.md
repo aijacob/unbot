@@ -25,13 +25,14 @@ We ran the same texts through ZeroGPT and through open detectors in December 202
 | ChatGPT and Claude texts (7) | 100% | low | AI for most | AI |
 | A launch post an assistant rewrote to remove every tell (unbot 100/A) | 100% | 90 (human range) | 1.13 (human) | 3% |
 | The same post, also lowercase, with typos, or chattier | 100% | | | |
-| The same post, rewritten by a base model with `unbot humanize` | 15% | | | |
+| The same post through `unbot humanize`, every paragraph reworded (3 runs) | 15%, 16%, 41% | | | |
+| The same post through `unbot humanize`, one or more paragraphs kept (6 runs) | 69% to 100% | | | |
 
 Three things follow.
 
 1. ZeroGPT isn't scoring perplexity. The cleaned post was the least predictable text in the set and still scored 100%.
 2. Surface edits don't move it. Lowercase, typos, synonyms, run-on sentences and a deliberately casual rewrite by an assistant all stayed at 100%.
-3. What moves it is who wrote the words. A rewrite by a base model, a model that was pretrained but never instruction-tuned, dropped the same post to 15%. When we then hand-edited one of its sentences with an assistant, that sentence was flagged again.
+3. What moves it is who wrote the words. A rewrite by a base model, a model that was pretrained but never instruction-tuned, dropped the same post to between 15% and 41%, but only when every paragraph was reworded. When we then hand-edited one of its sentences with an assistant, that sentence was flagged again.
 
 This matches published work. Instruction tuning leaves a consistent fingerprint. In "Base Models Look Human To AI Detectors" (2026), base-model text was judged human about 97% of the time by a commercial detector, against about 30% for the tuned model's text. Paraphrasing with a model that writes like people, rather than like an assistant, is also how the strongest attacks in the RAID benchmark and in "Adversarial Paraphrasing" work.
 
@@ -49,7 +50,8 @@ Detectors judge the whole text, so every paragraph that is kept unchanged makes 
 
 - No tool can promise a detector's verdict. Detectors are retrained, and they disagree with each other; the same text scored 100% on ZeroGPT and 3% on Desklib.
 - Detectors also flag human writing. Published audits put ZeroGPT's false-positive rate on human essays well above its advertised figure, so a high score proves nothing on its own.
-- A small base model writes less smoothly than an assistant. Read the result. The facts are checked by code; the tone is up to you.
+- A small base model writes less smoothly than an assistant, and it can keep every fact and still garble a sentence. In one of the 16% runs, "readers stop trusting a page the moment it sounds generated" came back as nonsense. Use `--options`, read each version against the original and pick.
+- This is one post on one detector, with a handful of runs. Treat the numbers as a direction, not a promise.
 - `humanize` is for the user's own copy. It doesn't change what a course or publication requires you to disclose.
 
 ## Sources

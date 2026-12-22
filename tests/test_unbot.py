@@ -802,6 +802,40 @@ class TestHumanize(unittest.TestCase):
         self.assertIn("Rewrite:", model.prompts[0])
         self.assertNotIn("https://a.example", "".join(model.prompts))
 
+    def test_options_are_collected_and_applied(self):
+        text = "# T\n\nAcme cut build times from 14 minutes to 6 in March.\n\nLinks are in the first comment below this post.\n"
+        good = ["In March Acme got build times down from 14 minutes to 6.", "Build times at Acme fell in March, 14 minutes to 6."]
+        _, report = unbot.humanize_text(text, FakeModel(good + [""] * 60), self.CFG, candidates=2, want=4)
+        self.assertEqual(sorted(report[0]["options"]), sorted(good))
+        self.assertEqual(report[1]["options"], [])
+        data = {"paragraphs": [dict(r, pick=1 if r["options"] else 0) for r in report]}
+        data["paragraphs"][0]["pick"] = 2
+        self.assertEqual(unbot.apply_options(text, data), text.replace(report[0]["before"], report[0]["options"][1]))
+        data["paragraphs"][0]["pick"] = 3
+        with self.assertRaises(unbot.HumanizeError):
+            unbot.apply_options(text, data)
+        with self.assertRaises(unbot.HumanizeError):
+            unbot.apply_options("Something else.\n", data)
+
+    def test_apply_from_the_command_line(self):
+        d = tempfile.mkdtemp()
+        try:
+            f, o, out = (os.path.join(d, n) for n in ("a.md", "o.json", "out.md"))
+            with open(f, "w", encoding="utf-8") as fh:
+                fh.write("Acme cut build times from 14 minutes to 6.\n")
+            with open(o, "w", encoding="utf-8") as fh:
+                json.dump({"paragraphs": [{"before": "Acme cut build times from 14 minutes to 6.", "pick": 1,
+                                           "options": ["Builds at Acme take 6 minutes, down from 14."]}]}, fh)
+            code, _, err = run_cli("humanize", f, "--apply", o, "--out", out)
+            self.assertEqual(code, 0, err)
+            with open(out, encoding="utf-8") as fh:
+                self.assertEqual(fh.read(), "Builds at Acme take 6 minutes, down from 14.\n")
+            with open(o, "w", encoding="utf-8") as fh:
+                fh.write("[]")
+            self.assertEqual(run_cli("humanize", f, "--apply", o)[0], 2)
+        finally:
+            shutil.rmtree(d)
+
     def test_paragraph_kept_when_no_candidate_passes(self):
         text = "Acme cut build times from 14 minutes to 6 in March.\n"
         out, report = unbot.humanize_text(text, FakeModel([]), self.CFG, candidates=3)
