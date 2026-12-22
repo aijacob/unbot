@@ -55,12 +55,19 @@ runs:
         read -r -a PATHS <<< "$UNBOT_PATHS"
         EXTRA=()
         if [ -n "$UNBOT_CONFIG" ]; then EXTRA+=(--config "$UNBOT_CONFIG"); fi
-        python "$SCRIPT" audit "${PATHS[@]}" "${EXTRA[@]}" --format json --out unbot-report.json
+        rm -f unbot-report.json
+        python "$SCRIPT" audit "${PATHS[@]}" "${EXTRA[@]}" --format json --out unbot-report.json 2> unbot-stderr.txt
         STATUS=$?
-        if [ "$STATUS" -eq 2 ]; then
+        cat unbot-stderr.txt >&2
+        if [ "$STATUS" -eq 2 ] && grep -q "no Markdown, HTML or text files found" unbot-stderr.txt; then
           echo "::warning title=unbot::No Markdown, HTML or text files found in: $UNBOT_PATHS"
           echo "score=100" >> "$GITHUB_OUTPUT"; echo "grade=A" >> "$GITHUB_OUTPUT"; echo "findings=0" >> "$GITHUB_OUTPUT"
           exit 0
+        fi
+        if [ "$STATUS" -ge 2 ] || [ ! -s unbot-report.json ]; then
+          MSG="$(head -n 1 unbot-stderr.txt)"
+          echo "::error title=unbot::unbot could not run (exit $STATUS): ${MSG:-no report was written}"
+          exit 2
         fi
         python "$SCRIPT" audit "${PATHS[@]}" "${EXTRA[@]}" --format md --out unbot-report.md
         cat unbot-report.md >> "$GITHUB_STEP_SUMMARY"
