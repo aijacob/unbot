@@ -1,9 +1,5 @@
 # Changelog
 
-## Unreleased
-
-- Fix: `fix` no longer edits code. A ``` line inside a ```` block no longer closes it (a fence now closes only on the same character, at least as long), and 4-space or tab indented code blocks are masked too. Indented paragraphs under list items are still treated as prose. (#7)
-
 ## 1.2.0 (2026-12-22)
 
 Text an assistant rewrote to pass every unbot rule still scored 100% AI on ZeroGPT. This release finds out why and adds a way through.
