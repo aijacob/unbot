@@ -58,6 +58,8 @@ Some tells are weak alone (a single em dash, "is high-quality", "could potential
 
 Run `scripts/unbot.py fix <files> --write` first. It handles the mechanical cases (em dashes by context, chat artifacts, sentence-initial throat-clearing, wordy phrases) and never touches code, URLs or front matter.
 
+Before you change a word, read `references/human-signals.md` and mark what must survive: quotations, claims and how certain they are, the author's conclusion, odd details, jokes, mixed feelings. Those win over every rule below. For a personal text (launch post, story, bio, apology) with no writing sample, ask the author two or three short questions first and use their answers close to word for word. If they aren't there to answer, go ahead without.
+
 Then rewrite each remaining flagged passage. Follow `references/rewrite-playbook.md`. The rules that matter most:
 
 1. **Keep every fact.** Numbers, names, dates, quotes, links, claims, caveats, rankings and code stay exactly as they are. If a sentence has nothing in it but a tell, delete it.
@@ -68,7 +70,8 @@ Then rewrite each remaining flagged passage. Follow `references/rewrite-playbook
 5. **Match the voice.** If the user gave writing samples, run `voice <samples> --against <draft>` and pass the samples to `audit --sample`. Otherwise read the parts of the text with no findings. Copy their sentence length, contractions, person (I, we, you), punctuation and formality. The sample wins over the rules: if the author writes with dashes, keep dashes at about their rate. Follow `references/voice.md`.
 6. **Rewrite the paragraph, not the phrase.** Patching flagged words one at a time leaves the template in place. Merge, split or reorder sentences when the paragraph needs it, and vary their length.
 7. **Replies are different.** In a reply to someone who already has the context, lead with the decision and keep only the reasoning that would change their mind. Do not rebuild the background they wrote.
-8. **Leave unflagged text alone** unless it breaks because of an edit nearby.
+8. **Clean isn't finished.** If the text has no tells but could be about anyone, look up what's missing in the table in `references/human-signals.md`. Don't add fragments, slang or typos to fake a voice.
+9. **Leave unflagged text alone** unless it breaks because of an edit nearby.
 
 Then check your draft before you call it done:
 
@@ -76,11 +79,12 @@ Then check your draft before you call it done:
 python3 scripts/unbot.py verify original.md rewrite.md
 ```
 
-It must pass. A dropped or changed number, name, date, quote or link is an error; put it back. A new number or link must be one the user gave you, or remove it. Re-read the draft for the tells that most often survive a rewrite: contrasts (PHR001), closers (PHR010), lists of three (STR001), dashes (PUN001) and bold labels (PUN003). Target grade A (90+) unless the user set another bar. If a finding remains on purpose (a quoted phrase, a term of art, an em dash the author wants), suppress it in place with `<!-- unbot-disable-next-line RULE -->` and say why.
+It must pass. Look at every line under **Meaning** too: it lists sentences where a negation, a "may" or a limit such as "only" was lost or added. A dropped or changed number, name, date, quote or link is an error; put it back. A new number or link must be one the user gave you, or remove it. Re-read the draft for the tells that most often survive a rewrite: contrasts (PHR001), closers (PHR010), lists of three (STR001), dashes (PUN001) and bold labels (PUN003). Target grade A (90+) unless the user set another bar. If a finding remains on purpose (a quoted phrase, a term of art, an em dash the author wants), suppress it in place with `<!-- unbot-disable-next-line RULE -->` and say why.
 
 ### What to return
 
-- **Pasted text:** the first rewrite, a short list of the tells that survived it, then the final version.
+- **Pasted text:** only the finished rewrite. Do the checks privately. Add the edits when the user asks to see them.
+- **"Review this" or "what's wrong with it":** point to the passages worth changing and say why. Leave the text alone.
 - **A file:** read the whole current file first, even one you wrote earlier in the session, and in chunks if it is long. Change prose only; code, commands, paths, front matter and link targets stay as they are. Report how many sections you reviewed and name any you could not cover.
 - **Inside another task** (a commit message, a PR description, a doc you are writing): return only the final text.
 

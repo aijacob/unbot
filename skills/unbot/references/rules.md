@@ -1,7 +1,7 @@
 <!-- unbot-disable-file: this file quotes every pattern it describes -->
 # unbot rules
 
-55 rules in 6 categories. Each rule has a permanent ID. Per-hit rules add weight for every match; document rules fire once per file when a pattern dominates. The rhythm and structure rules (all `STR` rules, plus `PUN007`) only run on documents with at least 300 words of prose, because a short README with one-line sections tells you nothing about rhythm.
+60 rules in 6 categories. Each rule has a permanent ID. Per-hit rules add weight for every match; document rules fire once per file when a pattern dominates. The rhythm and structure rules (all `STR` rules, plus `PUN007`) only run on documents with at least 300 words of prose, because a short README with one-line sections tells you nothing about rhythm.
 
 ## How the score works
 
@@ -10,9 +10,9 @@
 - Each document-level finding adds a fixed amount: medium 6, low 3.
 - Score = `100 × e^(−density / 50)`, rounded. Grades: A 90+, B 80+, C 70+, D 60+, F below 60.
 - **Gate.** Any `RES001`, `RES002` or `RES003` finding caps the score at 49. Pasted chatbot residue is never acceptable in published text, however clean the rest is.
-- **Weak alone.** `PUN001`, `PUN008`, `PUN011`, `VOC006`, `HYP007`, `RES006` and `PHR014` describe choices a careful writer makes on purpose. A per-hit weak finding is reported only when a stronger finding, or a second weak one, sits in the same paragraph or list item. `PUN011` needs any stronger finding in the file. `--strict` (or `"strict": true`) reports them everywhere.
+- **Weak alone.** `PUN001`, `PUN008`, `PUN011`, `VOC006`, `HYP007`, `RES006`, `PHR014`, `PHR015`, `PHR016` and `PHR017` describe choices a careful writer makes on purpose. A per-hit weak finding is reported only when a stronger finding, or a second weak one, sits in the same paragraph or list item. `PUN011` needs any stronger finding in the file. `--strict` (or `"strict": true`) reports them everywhere.
 - **Quotations.** A per-hit finding that sits entirely inside double quotation marks (straight or curly, up to 200 characters) is skipped: the writer is discussing the phrase, not using it. Citation artifacts (`RES002`) and placeholders (`RES003`) count anywhere.
-- **Overlap.** A 1.1 rule does not fire on a phrase an older rule already matched in full, so a phrase is not counted twice.
+- **Overlap.** A rule added in 1.1 or later does not fire on a phrase an older rule already matched in full, so a phrase is not counted twice.
 - **Informal register.** With `--informal` (or `"register": "informal"`), chatbot residue always counts, but other findings are reported only when at least two different per-hit rules fire in the file, and file-level rhythm rules are off. Chat messages, comments and reviews have their own register.
 - **Voice sample.** With `--sample FILE` (or `"voice_sample"`), unbot measures the author's own writing. If it has 2 or more dashes per 1,000 words, `PUN001` and `PUN002` are off. If it uses curly quotes, `PUN011` is off. If it has 6 or more exclamation marks per 1,000 words, `PUN007` is off.
 
@@ -133,6 +133,26 @@ Matches: "Would you like me to", "Do you want me to", "Want me to ...?", "Shall 
 Why: the closing offer of a chat reply. Published text has nobody to offer it to.
 
 Fix: delete it. A real offer in an email ("I can send the deck Monday") is specific and rarely matches.
+
+### RES008
+
+**Invisible characters.** Low, auto-fixable.
+
+Matches: zero-width spaces, word joiners, soft hyphens, a byte order mark in the middle of the file, Unicode tag characters, and direction marks in a file with no right-to-left text. Joiners inside emoji, Persian or Indic text are left alone, and so is code. One finding per line, however many characters it holds.
+
+Why: they come along with copy-paste from chat windows, web pages and word processors. They break search and diffs, and they prove nothing about who wrote the text.
+
+Fix: `unbot fix` deletes them. The visible text doesn't change.
+
+### RES009
+
+**Working notes left in the text.** Medium.
+
+Matches: "Let me think through this", "The user wants me to", "Step 1: Analyze the request", stray `<think>` tags.
+
+Why: this is a model's planning, pasted along with its answer.
+
+Fix: delete it and keep the conclusion.
 
 ## Stock phrases (PHR)
 
@@ -275,6 +295,36 @@ Matches: "No configuration file needed.", "No setup required." at the start of a
 Why: the sentence hides who does what. On its own it's ordinary marketing copy; next to other tells it adds to the pattern.
 
 Fix: "You don't need a configuration file."
+
+### PHR015
+
+**Says the same thing twice.** Low, weak alone.
+
+Matches: "In other words,", "Put simply,", "Simply put,", "That is to say," at the start of a sentence.
+
+Why: the phrase announces that the next sentence repeats the last one.
+
+Fix: keep the clearer of the two and delete the other.
+
+### PHR016
+
+**Announces a vague list.** Low, weak alone.
+
+Matches: "There are several factors to consider", "There are a few things", "There are many reasons". "There are many ways to install it" is not matched: people write that all the time.
+
+Why: it delays the answer and doesn't say how many.
+
+Fix: start with the first one, or give the real count.
+
+### PHR017
+
+**Thing acting like a person.** Low, weak alone.
+
+Matches: "the data tells us", "the numbers speak for themselves", "the market rewards", "a pattern emerges".
+
+Why: it hides who drew the conclusion.
+
+Fix: name the person who concluded it, or state the finding.
 
 ## Vocabulary (VOC)
 
@@ -578,5 +628,7 @@ Wikipedia's [Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_
 | 24 | A heading repeated in the first sentence | `STR008` |
 | 25 | Writing about the document | `RES006`, `RES004` |
 | 26 | Re-explaining what the reader knows | The skill's rewrite pass (step 3, rule 7). A script can't see the conversation a reply belongs to. |
+
+Five rules go beyond that list. `RES008` (invisible characters) follows [aihxp/humanizer](https://github.com/aihxp/humanizer)'s text-hygiene notes. `RES009`, `PHR015`, `PHR016` and `PHR017` follow patterns in [Aboudjem/humanizer-skill](https://github.com/Aboudjem/humanizer-skill).
 
 General passive voice is left to the rewrite pass: a regex can't tell "the results are preserved automatically" from a passive sentence that is the clearest way to say something.

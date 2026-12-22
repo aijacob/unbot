@@ -39,8 +39,8 @@ This matches published work. Instruction tuning leaves a consistent fingerprint.
 
 1. Swaps links, code, URLs, HTML and bold spans for placeholders the model can't change.
 2. Asks a local base model to rewrite each paragraph, several times.
-3. Throws away any candidate that drops or adds a number, drops or adds a name, changes a quotation, loses a placeholder, adds a dash or a tell, drifts in meaning, or barely changes.
-4. Keeps the most faithful survivor. When none survives, it keeps the original paragraph and says so.
+3. Throws away any candidate that drops or adds a number, drops or adds a name, changes a quotation, loses or adds a "not", changes how certain the claim is, loses a placeholder, adds a dash or a tell, drifts in meaning, or barely changes. The prompt alternates between plain and chatty examples until something passes.
+4. Of the candidates that pass, keeps the one that rewords the most, because wording close to the draft carries the draft's fingerprint. When none survives, it keeps the original paragraph and says so.
 5. Runs `verify` on the result.
 
 Detectors judge the whole text, so every paragraph that is kept unchanged makes the result more likely to be flagged.

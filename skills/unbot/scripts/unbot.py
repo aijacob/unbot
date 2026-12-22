@@ -73,6 +73,10 @@ RULES = {
                "Cut \"The table below compares\" and \"compiled from various sources\". Describe the subject; the reader can see the table.", False, False),
     "RES007": ("RES", "medium", "hit", "Chatbot offer to do more",
                "Delete \"Would you like me to...\" and \"I can also...\" offers. The text should stand on its own.", False, False),
+    "RES008": ("RES", "low", "hit", "Invisible characters",
+               "Remove zero-width spaces, soft hyphens and stray direction marks. They come from copy-paste, prove nothing about who wrote it, and break search. `unbot fix` does this.", False, True),
+    "RES009": ("RES", "medium", "hit", "Working notes left in the text",
+               "Delete \"Let me think through this\" and \"Step 1: Analyze the request\". Keep the conclusion.", False, False),
     "PHR001": ("PHR", "medium", "hit", "\"Not X, but Y\" contrast template",
                "State Y directly. If the contrast matters, give the evidence that X is wrong.", False, False),
     "PHR002": ("PHR", "medium", "hit", "Throat-clearing before the point",
@@ -101,6 +105,12 @@ RULES = {
                "Delete the defence against an objection nobody raised (\"I'm not saying\", \"A tempting approach would be\"). Keep any real claim.", False, False),
     "PHR014": ("PHR", "low", "hit", "Subject-less fragment",
                "Name who acts: \"You don't need a config file\" instead of \"No config file needed.\"", False, False),
+    "PHR015": ("PHR", "low", "hit", "Says the same thing twice",
+               "\"In other words\" announces a repeat. Keep the clearer of the two sentences.", False, False),
+    "PHR016": ("PHR", "low", "hit", "Announces a vague list",
+               "\"There are several factors to consider\" delays the answer. Start with the first one, or give the real count.", False, False),
+    "PHR017": ("PHR", "low", "hit", "Thing acting like a person",
+               "\"The data tells us\" hides who concluded it. Name the person, or state the finding.", False, False),
     "VOC001": ("VOC", "medium", "hit", "Signature AI vocabulary",
                "Use the plain word: explore, rich mix, proof, field, start, details, many.", False, False),
     "VOC002": ("VOC", "low", "hit", "Corporate buzzword",
@@ -174,10 +184,11 @@ RULES = {
 # Weak alone: a careful writer uses these on purpose. They count only when a
 # stronger tell sits in the same paragraph (or, for file-level rules, the same
 # file). `--strict` or "strict": true reports them everywhere.
-WEAK_RULES = {"PUN001", "PUN008", "PUN011", "VOC006", "HYP007", "RES006", "PHR014"}
-# Rules added in 1.1. A hit that overlaps an older rule's hit is not counted twice.
+WEAK_RULES = {"PUN001", "PUN008", "PUN011", "VOC006", "HYP007", "RES006", "PHR014",
+              "PHR015", "PHR016", "PHR017"}
+# Rules added in 1.1 and later. A hit that overlaps an older rule's hit is not counted twice.
 LATE_RULES = {"RES005", "RES006", "RES007", "PHR010", "PHR011", "PHR012", "PHR013", "PHR014",
-              "VOC006", "VOC007", "HYP004", "HYP005", "HYP006", "HYP007"}
+              "VOC006", "VOC007", "HYP004", "HYP005", "HYP006", "HYP007", "RES009", "PHR015", "PHR016", "PHR017"}
 # Hits inside a quotation are the writer discussing a phrase, not using it.
 QUOTE_EXEMPT = {"RES002", "RES003"}
 
@@ -232,7 +243,7 @@ HIT_PATTERNS = {
     "PHR005": [_rx(
         r"\blet that sink in\b|\bhere" + AP + r"s the (?:thing|kicker|catch|deal|truth|twist)\b|\bthe best part\?|\bread that again\b"
         r"|\bhot take:|\bspoiler(?: alert)?:|\bno fluff\b|\btrust me[,.]|\bthis changes everything\b|\bi" + AP + r"ll say it (?:again|louder)\b"
-        r"|\bplot twist:|\b(?:and|but) here" + AP + r"s (?:why|what|how|the twist)\b|\bstop scrolling\b|\bthis is (?:huge|massive)\b")],
+        r"|\bplot twist:|\b(?:and|but) here" + AP + r"s (?:why|what|how|the twist)\b|\bstop scrolling\b|\bsound familiar\?|\bthis is (?:huge|massive)\b")],
     "PHR006": [_rx(
         r"\bplays? an? (?:crucial|pivotal|vital|key|significant|critical|important|essential|integral|central) role\b"
         r"|\bserves? as an? (?:testament|reminder|cornerstone|catalyst|beacon|foundation|powerful)\b|\bstands? as an? \w+"
@@ -312,6 +323,7 @@ HIT_PATTERNS = {
         r"|\b(?:that|this) (?:distinction|difference|detail|nuance) matters\b"
         r"|\bthis (?:shows|proves|demonstrates|illustrates) (?:the (?:importance|power|value|need)|how (?:important|powerful|much))\b"
         r"|\bthe (?:message|lesson|takeaway) (?:was|is) (?:clear|simple)\b"
+        r"|\b(?:that|this)(?:" + AP + r"s| is) the kind of [^.!?\n]{1,40}? that (?:changes|makes|matters|defines|separates)\b"
         r"|\bit was a (?:lesson|masterclass|reminder) in\b|\bnothing more,? nothing less\b"),
         re.compile(r"(?<![\w.])[a-z]{2,}\.\s[a-z]{2,}\.\s[a-z]{2,}\.")],
     "PHR011": [_rx(
@@ -326,7 +338,8 @@ HIT_PATTERNS = {
         r"|\bhere(?:" + AP + r"s| is) what you need to know\b|\bnow,? let(?:" + AP + r"s| us) (?:look|turn|talk|move|shift)\b"
         r"|\blet(?:" + AP + r"s| us) be (?:honest|real|frank)\b|\blet me tell you\b"
         r"|\bthe (?:hard|tricky|interesting|surprising|wild|crazy|scary|real|new) part (?:is|was)\b"
-        r"|\bthe part that (?:matters|doesn" + AP + r"t|nobody|no one|surprised)\b"),
+        r"|\bthe part (?:that )?(?:matters|doesn" + AP + r"t|nobody|no one|surprised|worth (?:sharing|noting|knowing))\b"
+        r"|\b(?:i|we)(?:" + AP + r"m|" + AP + r"re| am| are) (?:thrilled|excited|delighted|proud|pleased|honou?red) to (?:announce|unveil|introduce|share|launch|present)\b"),
         _rx(r"(?:^|[.!?]\s+)(?P<h>(?:heads up|quick note|real talk|pro tip|fun fact)\s*[:,!]|honestly\?|look,\s|the thing is,?\s)")],
     "PHR013": [_rx(
         r"\bthis (?:isn" + AP + r"t|is not|wasn" + AP + r"t|was not) (?:mainly |really |primarily |actually |necessarily )?about\b"
@@ -337,6 +350,20 @@ HIT_PATTERNS = {
         r"|\bsome (?:might|may|would|will) (?:say|argue|object)\b"),
         _rx(r"(?:^|[.!?]\s+)(?P<h>to be clear,)")],
     "PHR014": [re.compile(r"(?:^|[.!?]\s+)(?P<h>No [A-Za-z][\w' -]{0,30}? (?:needed|required|necessary)[.!])")],
+    # ---- added in 1.2 ----
+    "RES009": [
+        _rx(r"(?:^|[.!?]\s+)(?P<h>(?:okay, |ok, |so,? )?let me (?:think (?:about|through)|analy[sz]e|re-?read|start by (?:analy[sz]ing|understanding|reviewing)))\b"),
+        _rx(r"(?:^|[.!?]\s+)(?P<h>the user (?:wants me to|is asking (?:me )?(?:for|to)|asked me to))\b"),
+        _rx(r"\bstep 1: (?:understand|analy[sz]e|identify|parse) the (?:request|question|task|prompt|problem)\b|</?think(?:ing)?>")],
+    "PHR015": [_rx(
+        r"(?:^|[.!?]\s+)(?P<h>(?:in other words|put simply|simply put|put (?:another|a different) way|to put it (?:simply|another way|differently)"
+        r"|that is to say),)")],
+    "PHR016": [_rx(
+        r"\bthere are (?:several|many|various|numerous|multiple|a (?:few|number of|variety of)) (?:key |important |different |main )?"
+        r"(?:things|factors|reasons|aspects|considerations|benefits|strategies|elements)\b")],
+    "PHR017": [_rx(
+        r"\bthe (?:data|numbers|results|evidence|research|market|code|story) (?:tells? (?:us|a)|speaks? for (?:itself|themselves)|rewards?|demands?|wants?)\b"
+        r"|\bthe (?:decision|answer|solution|picture|pattern|narrative) emerges?\b|\ba (?:clear )?(?:picture|pattern|story) emerges\b")],
     "VOC006": [_rx(
         r"\b(?:could|might|may) (?:potentially|possibly|perhaps|conceivably|arguably)\b|\b(?:potentially|possibly) (?:could|might|may)\b"
         r"|\bit (?:could|might|may) (?:be argued|arguably)\b|\bin some cases,? it (?:may|might|could)\b")],
@@ -393,6 +420,12 @@ ARTIFACT_RX = re.compile(
     r"[?&]utm_source=(?:chatgpt\.com|openai|chatgpt|perplexity(?:\.ai)?|copilot\.com|claude\.ai|gemini)"
     r"|\u3010\d+(?:[:\u2020][^\u3011\n]{0,40})?\u3011|\bciteturn\d+\w*|\bturn\d+(?:search|news|view|fetch|file)\d+\b"
     r"|:contentReference\[oaicite:\d+\](?:\{index=\d+\})?|\[oaicite:\d+\]|\[cite_start\]|\[cite:\s*\d+(?:,\s*\d+)*\]")
+# Invisible characters with no job in the text. Joiners and direction marks are kept where a script or emoji needs them.
+INVISIBLE_RX = re.compile(
+    "[\u200B\u2060-\u2064\u00AD]|(?<!^)\uFEFF|(?<=[A-Za-z0-9 ,.;:])[\u200C\u200D](?=[A-Za-z0-9 ,.;:])"
+    "|(?<![\U0001F3F4\U000E0000-\U000E007F])[\U000E0000-\U000E007F]+")
+BIDI_RX = re.compile("[\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]+")
+RTL_RX = re.compile("[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFC]")
 HEDGE_RX = _rx(r"\b(?:may|might|could|potentially|perhaps|possibly|arguably|somewhat|seemingly|presumably|likely)\b")
 WORD_RX = re.compile(r"[A-Za-z\u00C0-\u024F][A-Za-z\u00C0-\u024F'\u2019-]*")
 SENT_SPLIT_RX = re.compile(r"(?<=[.!?])[\"'\u201d\u2019)\]*_]*\s+(?=[\"'\u201c\u2018(*_]*[A-Z0-9])")
@@ -942,6 +975,13 @@ def audit_doc(doc, cfg):
     # Artifacts scan the code-masked original (URLs included).
     for mt in ARTIFACT_RX.finditer(doc.codeless):
         add("RES002", mt.start(), mt.end())
+    # One finding per line: a pasted paragraph can carry dozens.
+    seen_lines = {}
+    for s, e in invisible_spans(doc):
+        ln = doc.line_of(s)
+        seen_lines.setdefault(ln, [s, e, []])[2].append("U+%04X" % ord(doc.text[s]))
+    for s, e, codes in seen_lines.values():
+        add("RES008", s, e, note="%d invisible character%s (%s)" % (len(codes), "" if len(codes) == 1 else "s", ", ".join(sorted(set(codes))[:4])))
 
     _doc_rules(doc, cfg, add)
     if not cfg.strict:
@@ -950,6 +990,14 @@ def audit_doc(doc, cfg):
         findings = _informal_filter(findings)
     findings.sort(key=lambda f: (f["start"], f["rule"]))
     return findings
+
+
+def invisible_spans(doc):
+    """(start, end) of characters nobody can see and nothing needs, outside code."""
+    spans = [mt.span() for mt in INVISIBLE_RX.finditer(doc.codeless)]
+    if not RTL_RX.search(doc.text):
+        spans += [mt.span() for mt in BIDI_RX.finditer(doc.codeless)]
+    return sorted(spans)
 
 
 def _quoted(quotes, a, b):
@@ -1537,9 +1585,13 @@ def plan_fixes(doc, cfg, only=None):
                 s -= 1
             edits.append((s, e, "", "RES002"))
 
+    # RES008 invisible characters
+    for s, e in invisible_spans(doc):
+        if allowed("RES008", s):
+            edits.append((s, e, "", "RES008"))
+
     for b in doc.blocks:
         flat = b["text"]
-        base = b["start"]
         # PHR002 throat-clearing at sentence start
         for mt in HIT_PATTERNS["PHR002"][0].finditer(flat):
             s, e = boff(b, mt.start()), boff(b, mt.end())
@@ -1730,6 +1782,86 @@ def extract_protected(doc):
     return {"code": sorted(code), "front_matter": fm}
 
 
+FUNCTION_WORDS = set(
+    "a an the and or but if of to in on for with by at from as is are was were be been it its this that these those i you we "
+    "they he she my your our their me us them not no so do does did have has had will would can could just also then than "
+    "there here what which who how when why all any some more most very into about over out up i'm it's that's "
+    "get gets got getting down back now still really actually even too well way thing things lot much many one ones make "
+    "makes made goes going went put take takes took being around off again only every each both own same other another such "
+    "while since though because after before where there's here's isn't doesn't don't can't won't i've you're we're they're "
+    "it'll let's that'll what's who's yet already ever never".split())
+
+
+def _stem(w):
+    """Light stemming, so "suggest" matches "suggests" and "trusted" matches "trusting"."""
+    w = re.sub(r"['\u2019]s$", "", w)
+    if len(w) > 4 and w.endswith("ies"):
+        return w[:-3] + "y"
+    for suf in ("ing", "ed", "es", "s"):
+        if w.endswith(suf) and len(w) - len(suf) >= 3 and not w.endswith("ss"):
+            w = w[:-len(suf)]
+            break
+    if len(w) > 3 and w[-1] == w[-2] and w[-1] not in "sl":
+        w = w[:-1]
+    return w[:-1] if len(w) > 3 and w.endswith("e") else w
+
+
+def _content_words(text):
+    return {_stem(w.lower().strip("'\u2019")) for w in re.findall(r"[A-Za-z][A-Za-z'\u2019-]+|\d+(?:[.,]\d+)*%?", text)
+            if w.lower() not in FUNCTION_WORDS}
+
+
+NEGATION_RX = _rx(r"\b(?:no|not|never|none|nobody|nothing|neither|nor|without|cannot)\b|\b\w+n" + AP + r"t\b")
+SOFT_NEG_RX = _rx(r"\b(?:stop|stops|stopped|fail|fails|failed|lack|lacks|avoid|avoids|unable|skip|skips|skipped)\b")
+CONTRAST_RX = _rx(r"\bnot (?:just|only|merely|simply)\b|n" + AP + r"t (?:just|only|merely|simply)\b")
+LIMIT_RX = _rx(r"\b(?:only|always|every|at least|at most|up to|almost|nearly|roughly|approximately|unless|except|most|before|after|until)\b")
+
+
+def _sentences(doc):
+    out = []
+    for b in doc.blocks:
+        if b["kind"] != "heading":
+            for (soff, ci, stext) in b["sentences"]:
+                out.append((stext, doc.line_of(boff(b, ci)), _content_words(stext)))
+    return out
+
+
+def meaning_shifts(bd, ad):
+    """Sentences whose facts survived but whose claim may not have: a lost "not", a dropped "may", a missing "only".
+
+    Pairs sentences by shared words, so it is a list of places to look, not a verdict."""
+    before, after = _sentences(bd), _sentences(ad)
+    shifts = []
+
+    def covers(small, big):
+        return len(small) >= 2 and len(small & big) / len(small) >= 0.5
+
+    for text, line, words in before:
+        pair = [a for a in after if covers(words, a[2]) or covers(a[2], words)]
+        if not pair:
+            continue
+        joined = " ".join(p[0] for p in pair)
+        neg = NEGATION_RX.search(text)
+        if neg and not CONTRAST_RX.search(text) and not NEGATION_RX.search(joined) and not SOFT_NEG_RX.search(joined):
+            shifts.append({"kind": "negation", "change": "lost", "value": neg.group(0).lower(), "line": line, "before": text, "after": pair[0][0]})
+        hedge = HEDGE_RX.search(text)
+        if hedge and not HEDGE_RX.search(joined):
+            shifts.append({"kind": "certainty", "change": "lost", "value": hedge.group(0).lower(), "line": line, "before": text, "after": pair[0][0]})
+        have = {x.lower() for x in LIMIT_RX.findall(joined)}
+        for lim in sorted({x.lower() for x in LIMIT_RX.findall(text)} - have):
+            shifts.append({"kind": "limit", "change": "lost", "value": lim, "line": line, "before": text, "after": pair[0][0]})
+    for text, line, words in after:
+        pair = [b for b in before if covers(words, b[2]) or covers(b[2], words)]
+        if not pair:
+            continue
+        joined = " ".join(p[0] for p in pair)
+        for kind, rx in (("negation", NEGATION_RX), ("certainty", HEDGE_RX)):
+            mt = rx.search(text)
+            if mt and not rx.search(joined) and not (kind == "negation" and SOFT_NEG_RX.search(joined)):
+                shifts.append({"kind": kind, "change": "added", "value": mt.group(0).lower(), "line": line, "before": pair[0][0], "after": text})
+    return shifts
+
+
 def run_verify(before_path, after_path, cfg):
     bt, at = read_file(before_path), read_file(after_path)
     bd, ad = Doc(before_path, bt), Doc(after_path, at)
@@ -1768,7 +1900,7 @@ def run_verify(before_path, after_path, cfg):
             "findings": len(bf), "words": bd.words},
             "after": {"path": after_path, "score": as_["score"], "grade": as_["grade"], "findings": len(af), "words": ad.words},
             "facts": {"total": sum(len(v) for v in fb.values()), "kept": kept, "dropped": dropped, "added": added},
-            "protected": protected, "surviving": surviving, "new": new}
+            "meaning": meaning_shifts(bd, ad), "protected": protected, "surviving": surviving, "new": new}
 
 
 def cmd_verify(args):
@@ -1814,6 +1946,13 @@ def cmd_verify(args):
         print("    " + c("33", "added") + "    %s %r (after, line %d): check it is true" % (d["kind"], d["value"], d["line"]))
     if len(fx["added"]) > args.max:
         print(c("2", "    ...%d more added" % (len(fx["added"]) - args.max)))
+    if r["meaning"]:
+        print("  Meaning    %d place%s to check" % (len(r["meaning"]), "" if len(r["meaning"]) == 1 else "s"))
+        for s in r["meaning"][:args.max]:
+            print("    " + c("33", "%-7s" % s["change"]) + "  %s %r (%s, line %d)" % (
+                s["kind"], s["value"], "before" if s["change"] == "lost" else "after", s["line"]))
+        if len(r["meaning"]) > args.max:
+            print(c("2", "    ...%d more" % (len(r["meaning"]) - args.max)))
     if r["protected"]:
         for p in r["protected"]:
             print("  " + c("31", "Protected  " + p))
@@ -2025,6 +2164,20 @@ HUMANIZE_SHOTS = [
     ("I wrote this guide because most tutorials skip the setup step, which is where beginners get stuck.",
      "Most tutorials skip setup, and setup is exactly where beginners get stuck, so I wrote this guide."),
 ]
+# The same idea in the voice people use in a chat. A base model that keeps copying the draft
+# under the first set usually lets go of its wording under this one.
+HUMANIZE_LOOSE_SHOTS = [
+    ("We moved our CI from Jenkins to GitHub Actions. Builds dropped from 14 minutes to 6. The migration took two weeks.",
+     "So we're finally off Jenkins, only took two weeks. Builds run on GitHub Actions now and they're 6 minutes, down from 14."),
+    ("The cafe on 5th Street closed after 22 years. The owner, Rosa, is retiring.",
+     "Rosa's retiring, so that's it for the cafe on 5th Street. 22 years!"),
+    ("I wrote this guide because most tutorials skip the setup step, which is where beginners get stuck.",
+     "Beginners always get stuck on setup and most tutorials don't cover it, hence this guide."),
+    ("You can also export the report as a CSV and share it with one click.",
+     "Oh, and there's a CSV export for the report. Sharing it is one click."),
+    ("It's cheap and it ships worldwide. Details on the site.",
+     "Ships worldwide, and it's not expensive. The site has the details."),
+]
 HUMANIZE_HEAD = ("Each draft below was rewritten by the person who wrote it, in their own words. The rewrite says the same "
                  "thing, keeps every number, name and placeholder like [[1]], adds nothing new, and sounds like that person talking.\n\n")
 SLOT_RX = re.compile(r"\[\[(\d+)\]\]")
@@ -2035,14 +2188,6 @@ PROTECT_RX = re.compile(
     r"|https?://\S+"                   # bare URLs
     r"|\*\*[^*\n]+\*\*|__[^_\n]+__"     # bold spans
     r"|\[\d+\]")                       # footnote markers
-FUNCTION_WORDS = set(
-    "a an the and or but if of to in on for with by at from as is are was were be been it its this that these those i you we "
-    "they he she my your our their me us them not no so do does did have has had will would can could just also then than "
-    "there here what which who how when why all any some more most very into about over out up i'm it's that's "
-    "get gets got getting down back now still really actually even too well way thing things lot much many one ones make "
-    "makes made goes going went put take takes took being around off again only every each both own same other another such "
-    "while since though because after before where there's here's isn't doesn't don't can't won't i've you're we're they're "
-    "it'll let's that'll what's who's yet already ever never".split())
 
 
 class HumanizeError(RuntimeError):
@@ -2103,11 +2248,6 @@ def _restore(text, saved):
     return SLOT_RX.sub(lambda mt: saved[int(mt.group(1)) - 1] if 0 < int(mt.group(1)) <= len(saved) else mt.group(0), text)
 
 
-def _content_words(text):
-    return {w.lower().strip("'\u2019") for w in re.findall(r"[A-Za-z][A-Za-z'\u2019-]+|\d+(?:[.,]\d+)*%?", text)
-            if w.lower() not in FUNCTION_WORDS}
-
-
 def _para_facts(text):
     d = Doc("p.md", text, "md")
     f = extract_facts(d)
@@ -2132,7 +2272,9 @@ def check_candidate(src, cand, doc_names, cfg):
     low = cand.lower()
     src_low = src.lower()
     sname = sname | {x for x in doc_names if re.search(r"(?<![\w-])" + re.escape(x) + r"(?![\w-])", src_low)}
-    missing = [x for x in sname if not re.search(r"(?<![\w-])" + re.escape(x.lower()) + r"(?![\w-])", low)]
+    # "AI-written" survives as "written by AI": what has to stay is the capitalised part.
+    core = {x: next((p.lower() for p in x.split("-") if p[:1].isupper()), x.lower()) for x in sname}
+    missing = [x for x in sname if not re.search(r"(?<!\w)" + re.escape(core[x]) + r"(?!\w)", low)]
     if missing:
         return False, 0, "dropped name " + ", ".join(sorted(missing))
     new = [x for x in cname - sname if x.lower() not in doc_names
@@ -2141,6 +2283,12 @@ def check_candidate(src, cand, doc_names, cfg):
         return False, 0, "added name " + ", ".join(sorted(new))
     if sq - cq:
         return False, 0, "changed a quotation"
+    if NEGATION_RX.search(src) and not CONTRAST_RX.search(src) and not (NEGATION_RX.search(cand) or SOFT_NEG_RX.search(cand)):
+        return False, 0, "lost a negation"
+    if NEGATION_RX.search(cand) and not (NEGATION_RX.search(src) or SOFT_NEG_RX.search(src)):
+        return False, 0, "added a negation"
+    if bool(HEDGE_RX.search(src)) != bool(HEDGE_RX.search(cand)):
+        return False, 0, "changed how certain it is"
     if EMDASH_RX.search(cand) and not EMDASH_RX.search(src):
         return False, 0, "added a dash"
     plain = lambda t: SLOT_RX.sub("it", t)  # noqa: E731  placeholders aren't tells
@@ -2155,7 +2303,7 @@ def check_candidate(src, cand, doc_names, cfg):
     if recall < 0.5 or novel > 0.35 or len(added) > max(1, len(scw) // 5):
         return False, 0, "meaning drifted (kept %.0f%%, added %s)" % (recall * 100, ", ".join(sorted(added)[:4]) or "nothing")
     same = difflib.SequenceMatcher(None, src.lower(), cand.lower()).ratio()
-    if same > 0.75:
+    if same > (0.75 if sw >= 15 else 0.82):  # a short sentence has fewer ways to be said
         return False, 0, "barely changed"
     # Every survivor keeps the facts. Among them, prefer the one that rewords the most: wording
     # close to the draft carries the draft's fingerprint, and detectors read the fingerprint.
@@ -2163,14 +2311,14 @@ def check_candidate(src, cand, doc_names, cfg):
     return True, score, "kept %.0f%% of the content words, %.0f%% reworded" % (recall * 100, (1 - same) * 100)
 
 
-def _shots(sample_text):
+def _shots(sample_text, loose=False):
     """Few-shot prompt. With an author sample, their own sentences set the voice."""
     head = HUMANIZE_HEAD
     if sample_text:
         paras = [" ".join(p.split()) for p in re.split(r"\n\s*\n", sample_text) if 12 <= len(p.split()) <= 90]
         if paras:
             head += "Some of the author's own writing, for their voice:\n\n" + "\n\n".join(paras[:4]) + "\n\n"
-    return head + "".join("Draft: %s\nRewrite: %s\n\n" % (d, r) for d, r in HUMANIZE_SHOTS)
+    return head + "".join("Draft: %s\nRewrite: %s\n\n" % (d, r) for d, r in (HUMANIZE_LOOSE_SHOTS if loose else HUMANIZE_SHOTS))
 
 
 def humanize_text(text, model, cfg, candidates=6, temperature=0.9, seed=0, sample_text=None, log=None, keep=()):
@@ -2179,7 +2327,7 @@ def humanize_text(text, model, cfg, candidates=6, temperature=0.9, seed=0, sampl
     keep: extra words that must survive wherever they appear, such as a product name written in lower case."""
     doc = Doc("h.md", text, "md")
     names = {n.lower() for n in extract_facts(doc)["name"]} | {k.lower() for k in keep if k.strip()}
-    prefix = _shots(sample_text)
+    prefixes = [_shots(sample_text), _shots(sample_text, loose=True)]
     edits, report = [], []
     for b in doc.blocks:
         if b["kind"] not in ("para", "item") or b["words"] < 4:
@@ -2193,11 +2341,12 @@ def humanize_text(text, model, cfg, candidates=6, temperature=0.9, seed=0, sampl
         prot, saved = _protect(body)
         if len(_content_words(SLOT_RX.sub(" ", prot))) < 3:
             continue
-        prompt = prefix + "Draft: %s\nRewrite:" % prot
         best, best_s, reasons = None, -9.0, []
-        for rnd in range(3):
-            # each round runs hotter, so a model that keeps copying the draft is pushed to reword it
-            outs = model.complete(prompt, candidates, temperature + 0.15 * rnd, int(len(prot.split()) * 2.2) + 30,
+        for rnd in range(4):
+            # Rounds alternate between the plain and the chatty examples and run hotter as they go,
+            # so a model that keeps copying the draft is pushed to reword it.
+            prompt = prefixes[rnd % 2] + "Draft: %s\nRewrite:" % prot
+            outs = model.complete(prompt, candidates, temperature + 0.1 * rnd, int(len(prot.split()) * 2.2) + 30,
                                   ["\nDraft:", "\n\n", "\nRewrite:"], seed=seed + rnd * 97 + len(report) * 1009)
             for o in outs:
                 cand = " ".join(o.strip().split())

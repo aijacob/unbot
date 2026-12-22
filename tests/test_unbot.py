@@ -44,6 +44,12 @@ RULE_SAMPLES = {
     "HYP001": "Our dashboard gives you unparalleled visibility into costs.",
     "HYP002": "Experts agree that tabs beat spaces in every editor.",
     "HYP003": "We are one of the leading suppliers in the region.",
+    # added in 1.2
+    "RES008": "Search the d\u200bocs before you ask.",
+    "RES009": "Let me think through this carefully. The release is on Monday.",
+    "PHR015": "We cut the budget. In other words, we spent less.",
+    "PHR016": "There are several factors to consider before you install the package.",
+    "PHR017": "The data tells us that people leave early.",
     # added in 1.1
     "RES005": "While specific details about her early career are limited, she likely studied in Paris.",
     "RES006": "The table below compares the three plans by price.",
@@ -568,6 +574,40 @@ class TestVerify(unittest.TestCase):
         self.assertEqual(data["result"], "pass")
         self.assertEqual(data["after"]["score"], 100)
 
+    def shifts(self, before, after):
+        r = unbot.run_verify(self.write("b.md", before + "\n"), self.write("a.md", after + "\n"), unbot.Config())
+        return [(x["kind"], x["change"], x["value"]) for x in r["meaning"]]
+
+    def test_meaning_shifts_are_listed_but_do_not_fail(self):
+        self.assertIn(("certainty", "lost", "may"), self.shifts("The migration may break old plugins.", "The migration breaks old plugins."))
+        self.assertIn(("negation", "lost", "not"), self.shifts("We did not lose any customer backups.", "We lost customer backups."))
+        self.assertIn(("limit", "lost", "only"), self.shifts("Only admins can see the billing page.", "Admins can see the billing page."))
+        self.assertIn(("negation", "added", "can't"), self.shifts("Admins can see the billing page.", "Admins can't see the billing page."))
+        code, out, _ = run_cli("verify", os.path.join(self.d, "b.md"), os.path.join(self.d, "a.md"))
+        self.assertEqual(code, 0, out)
+        self.assertIn("Meaning", out)
+
+    def test_meaning_ignores_rewording_and_dropped_contrasts(self):
+        self.assertEqual(self.shifts("We checked the logs. We restarted the worker.", "We checked the logs, then restarted the worker."), [])
+        self.assertEqual(self.shifts("It's not just a faster build tool, it's saving teams hours.", "The faster build tool is saving teams hours."), [])
+
+
+class TestInvisible(unittest.TestCase):
+    def fixed(self, text):
+        d = unbot.Doc("a.md", text, "md")
+        return unbot.apply_edits(text, unbot.plan_fixes(d, unbot.Config()))
+
+    def test_fix_removes_them_and_changes_nothing_visible(self):
+        out = self.fixed("Search\u200b the do\u00adcs\u2060 first.\n")
+        self.assertIn("Search the docs first.", out[0] if isinstance(out, tuple) else out)
+
+    def test_scripts_emoji_and_code_are_left_alone(self):
+        for text in ("\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645\u200f\n",
+                     "Our \U0001F468\u200d\U0001F469\u200d\U0001F467 plan starts Monday.\n",
+                     "Run `a\u200bb` now.\n", "\ufeffHello there.\n"):
+            d = unbot.Doc("a.md", text, "md")
+            self.assertEqual([f for f in unbot.audit_doc(d, unbot.Config()) if f["rule"] == "RES008"], [], ascii(text))
+
 
 class TestVoice(unittest.TestCase):
     def test_profile(self):
@@ -737,6 +777,14 @@ class TestHumanize(unittest.TestCase):
         self.assertIn("meaning drifted", self.check(src, "It reviews pull requests on [[1]], fixes typos, writes tests, and helps you deploy apps.")[2])
         self.assertIn("added a dash", self.check(src, "On [[1]] it reviews pull requests " + DASH + " and suggests one-click fixes.")[2])
         self.assertIn("added a tell", self.check(src, "It seamlessly reviews pull requests on [[1]] and suggests fixes you apply in one click.")[2])
+
+    def test_negation_certainty_and_word_endings(self):
+        src = "The importer does not delete old records, so a second run may create duplicates."
+        self.assertIn("lost a negation", self.check(src, "The importer deletes old records, and running it a second time may create duplicates.")[2])
+        self.assertIn("how certain", self.check(src, "Old records aren't deleted by the importer, so a second run creates duplicates.")[2])
+        self.assertTrue(self.check(src, "A second run may create duplicates, since the importer doesn't delete old records.")[0])
+        self.assertEqual(unbot._content_words("suggests fixes"), unbot._content_words("suggesting a fix"))
+        self.assertEqual(unbot._content_words("trusted links"), unbot._content_words("trust the link"))
 
     def test_humanize_text_rewrites_and_keeps(self):
         text = ("# Title\n\nAcme cut build times from 14 minutes to 6 in March.\n\n"
