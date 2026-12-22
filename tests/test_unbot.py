@@ -766,6 +766,13 @@ class TestHumanize(unittest.TestCase):
                                      self.CFG, candidates=1)
         self.assertEqual(out, "- In March Acme got build times down from 14 minutes to 6.\n")
 
+    def test_keep_protects_lowercase_names(self):
+        text = "The tool is unbot and it checks 3 kinds of writing for patterns.\n"
+        cand = "This tool checks 3 kinds of writing and looks for the patterns in them."
+        out, report = unbot.humanize_text(text, FakeModel([cand] * 3), self.CFG, candidates=1, keep=["unbot"])
+        self.assertEqual(report[0]["status"], "kept")
+        self.assertIn("dropped name unbot", report[0]["reason"])
+
     def test_author_sample_goes_into_the_prompt(self):
         model = FakeModel([])
         sample = "I ship small things and I write about them on weekends, mostly late at night with too much coffee."

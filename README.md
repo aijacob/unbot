@@ -11,7 +11,7 @@
 
 # unbot
 
-**A linter for writing that sounds like a bot.** unbot scans your READMEs, docs, blog posts and landing pages for the patterns readers now recognise as AI-generated, scores them from 0 to 100, fixes the mechanical ones, and has your agent rewrite the rest in your own voice. Then it checks the rewrite kept every number, name, quote and link. When the text also has to get past AI detectors such as ZeroGPT, `unbot humanize` rewrites it with a local base model, the one kind of rewrite those detectors don't flag.
+**A linter for writing that sounds like a bot.** unbot scans your READMEs, docs, blog posts and landing pages for the patterns readers now recognise as AI-generated, scores them from 0 to 100, fixes the mechanical ones, and has your agent rewrite the rest in your own voice. Then it checks the rewrite kept every number, name, quote and link. When the text also has to get past AI detectors such as ZeroGPT, `unbot humanize` rewrites it with a local base model, the only kind of rewrite that moved them in our tests.
 
 ```bash
 curl -O https://raw.githubusercontent.com/aijacob/unbot/main/skills/unbot/scripts/unbot.py
@@ -151,26 +151,30 @@ measures your own writing (sentence length, contractions, person, questions, das
 
 ### Get past AI detectors
 
-unbot's audit removes the patterns readers notice. AI detectors look for something else. ZeroGPT, GPTZero and their peers are trained classifiers, and what they react to is the way instruction-tuned models write. An assistant's rewrite still scores as AI however clean it reads. Here is the launch post from the banner, cleaned up until unbot gave it 100/A:
+unbot's audit removes the patterns readers notice. AI detectors look for something else. ZeroGPT, GPTZero and their peers are trained classifiers, and they react to the way instruction-tuned models write. An assistant's rewrite still scores as AI however clean it reads. Here is the launch post from the banner, cleaned up until unbot gave it 100/A, on ZeroGPT:
 
-| Version of the launch post | unbot | ZeroGPT |
-|---|---:|---:|
-| Rewritten by an AI assistant | 100 A | 100% AI |
-| Same, lowercased with typos, or chattier | | 100% AI |
-| Rewritten by `unbot humanize` with Llama 3.2 3B base | {{H_UNBOT}} | {{H_ZG}} |
+| Version of the launch post | ZeroGPT |
+|---|---:|
+| Rewritten by an AI assistant (unbot 100/A) | 100% AI |
+| Same, lowercased with typos, with synonyms swapped, or chattier | 100% AI |
+| Rewritten by a base model, every paragraph reworded | {{BEST}} |
+| Rewritten by a base model, one or more paragraphs left as they were | {{PARTIAL}} |
 
-`humanize` asks a local base model (pretrained, never instruction-tuned) to rewrite each paragraph. It throws away every candidate that drops or adds a number or a name, changes a quote, breaks a link or a code span, or adds a tell, and it runs `verify` on what's left.
+`unbot humanize` asks a local base model (pretrained, never instruction-tuned) to rewrite each paragraph. It throws away every candidate that drops or adds a number or a name, changes a quote, breaks a link or a code span, adds a tell, or stays too close to the original wording. Then it runs `verify` on what's left.
 
 ```bash
 ollama pull llama3.2:3b-text-q4_K_M                    # 2 GB, runs on a laptop CPU
-python3 unbot.py humanize post.md --out post-final.md
+python3 unbot.py humanize post.md --out post-final.md --keep unbot
 python3 unbot.py humanize post.md --sample my-posts/   # write it in your voice
+python3 unbot.py humanize post.md --variants 4 --check ./zerogpt-score.sh
 python3 unbot.py humanize post.md --url http://localhost:8080 --model base   # llama.cpp, LM Studio, vLLM
 ```
 
-Use a base or "text" model: `llama3.2:3b-text-q4_K_M`, `llama3.1:8b-text-q4_K_M` or `qwen2.5:0.5b-base` on Ollama, or any base GGUF behind an OpenAI-style `/v1/completions` endpoint. A chat model brings the fingerprint straight back. Detectors judge the whole text, so a paragraph `humanize` had to keep can pull the score up; it tells you which ones. Don't edit the result with an assistant afterwards, because each sentence it touches reads as AI again.
+Read the numbers before you rely on it. Results vary a lot from run to run: across our runs on that post, ZeroGPT gave between {{RANGE}}. A paragraph `humanize` couldn't reword without losing a fact stays as it was, and detectors judge the whole text, so one kept paragraph can be enough to flag it. `--variants N` makes several full rewrites. `--check CMD` pipes each one to a detector you have access to (any command that reads text and prints a 0 to 100 score) and keeps the lowest. A small base model also writes less smoothly than an assistant, and it can change a claim in ways the fact check can't see, so read the result.
 
-How the detectors work, what we measured and the papers behind this: [`references/detectors.md`](skills/unbot/references/detectors.md). It's for your own copy. If a course or publication asks you to disclose AI use, `humanize` doesn't change that.
+Use a base or "text" model: `llama3.2:3b-text-q4_K_M` or `llama3.1:8b-text-q4_K_M` on Ollama, or any base GGUF behind an OpenAI-style `/v1/completions` endpoint. A chat model brings the fingerprint straight back. Don't edit the result with an assistant afterwards, because each sentence it touches reads as AI again. `--keep` lists words that must survive, such as a product name written in lower case.
+
+How the detectors work, everything we measured and the papers behind it: [`references/detectors.md`](skills/unbot/references/detectors.md). It's for your own copy. If a course or publication asks you to disclose AI use, `humanize` doesn't change that.
 
 ### GitHub Action
 
@@ -279,7 +283,7 @@ Sometimes, but rarely by much. A low-severity hit (one em dash, one buzzword) co
 They did, and one em dash is just punctuation. A dash in an otherwise clean paragraph isn't reported at all; the habit of one per paragraph is, and so is a dash next to other tells. If you write with dashes, pass a sample of your writing with `--sample` and they stop counting.
 
 **Will it get my text past AI detectors?**
-The audit alone won't: detectors react to who wrote the words, not to the tells it removes. `unbot humanize` with a local base model is what moved ZeroGPT on our launch post, from 100% to {{H_ZG}}. Nothing can promise a verdict, though. Detectors are retrained often and disagree with each other (the same text scored 100% on ZeroGPT and 3% on an open classifier), and they flag human writing too.
+The audit alone won't: detectors react to who wrote the words, not to the tells it removes. `unbot humanize` with a local base model is the only thing that moved ZeroGPT on our launch post, to as low as {{BEST}}, but not on every run. Nothing can promise a verdict. Detectors are retrained often and disagree with each other (the same text scored 100% on ZeroGPT and 3% on an open classifier), and they flag human writing too.
 
 **How is this different from humanizer?**
 [blader/humanizer](https://github.com/blader/humanizer) is a well-written prompt-only skill built on the same Wikipedia guide. unbot adds a deterministic detector that runs without a model, a score you can gate CI on, safe auto-fixes, `verify` to prove the rewrite kept the facts, `voice` to measure the author's style, and agent guard rules. Many of 1.1's ideas came from reading humanizer, as the credits say.

@@ -2155,7 +2155,7 @@ def check_candidate(src, cand, doc_names, cfg):
     if recall < 0.5 or novel > 0.35 or len(added) > max(1, len(scw) // 5):
         return False, 0, "meaning drifted (kept %.0f%%, added %s)" % (recall * 100, ", ".join(sorted(added)[:4]) or "nothing")
     same = difflib.SequenceMatcher(None, src.lower(), cand.lower()).ratio()
-    if same > 0.8:
+    if same > 0.75:
         return False, 0, "barely changed"
     # Every survivor keeps the facts. Among them, prefer the one that rewords the most: wording
     # close to the draft carries the draft's fingerprint, and detectors read the fingerprint.
@@ -2173,10 +2173,12 @@ def _shots(sample_text):
     return head + "".join("Draft: %s\nRewrite: %s\n\n" % (d, r) for d, r in HUMANIZE_SHOTS)
 
 
-def humanize_text(text, model, cfg, candidates=6, temperature=0.9, seed=0, sample_text=None, log=None):
-    """Rewrite each prose paragraph with the base model. Returns (new_text, report)."""
+def humanize_text(text, model, cfg, candidates=6, temperature=0.9, seed=0, sample_text=None, log=None, keep=()):
+    """Rewrite each prose paragraph with the base model. Returns (new_text, report).
+
+    keep: extra words that must survive wherever they appear, such as a product name written in lower case."""
     doc = Doc("h.md", text, "md")
-    names = {n.lower() for n in extract_facts(doc)["name"]}
+    names = {n.lower() for n in extract_facts(doc)["name"]} | {k.lower() for k in keep if k.strip()}
     prefix = _shots(sample_text)
     edits, report = [], []
     for b in doc.blocks:
@@ -2262,7 +2264,8 @@ def cmd_humanize(args):
             if args.variants > 1 and not args.quiet:
                 print(c("2", "  variant %d of %d" % (v + 1, args.variants)), file=sys.stderr)
             out_v, report_v = humanize_text(text, model, cfg, args.candidates, args.temperature,
-                                            args.seed + v * 7919, sample, log)
+                                            args.seed + v * 7919, sample, log,
+                                            keep=[k.strip() for k in (args.keep or "").split(",")])
             done_v = sum(1 for r in report_v if r["status"] == "rewritten")
             score = run_check(args.check, out_v) if args.check else None
             if args.check and not args.quiet:
@@ -2584,6 +2587,7 @@ def build_parser():
     h.add_argument("--temperature", type=float, default=0.9)
     h.add_argument("--seed", type=int, default=0)
     h.add_argument("--sample", metavar="FILE", help="the author's own writing, to set the voice")
+    h.add_argument("--keep", metavar="WORDS", help="comma-separated words that must survive, e.g. a lower-case product name")
     h.add_argument("--variants", type=int, default=1, help="make this many full rewrites and keep the best (default 1)")
     h.add_argument("--check", metavar="CMD", help="detector command: gets the text on stdin, prints a 0-100 AI score; "
                    "the lowest-scoring variant wins")
