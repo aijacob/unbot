@@ -492,6 +492,11 @@ def _mask_regex(buf, text, rx, group=0):
         _mask_span(buf, m.start(group), m.end(group))
 
 
+_FENCE_OPEN = re.compile(r"^ {0,3}(`{3,}(?=[^`]*$)|~{3,})")
+_INDENTED_CODE = re.compile(r"^(?: {4}|\t)")
+_LIST_ITEM = re.compile(r"^\s{0,3}(?:[-*+]|\d{1,9}[.)])\s")
+
+
 def mask_markdown(text):
     buf = list(text)
     lines = text.split("\n")
@@ -508,23 +513,45 @@ def mask_markdown(text):
                 _mask_span(buf, 0, offsets[j] + len(lines[j]))
                 i = j + 1
                 break
-    fence = None
+    fence = None  # closing pattern for the open fenced block
+    in_list = False
+    prev_blank = True
     while i < len(lines):
         ln = lines[i]
         s = ln.lstrip()
+        blank = not s
+        opening = None if fence else _FENCE_OPEN.match(ln)
         if fence:
+            # A fence closes only on the same character, at least as long (CommonMark),
+            # so a ``` line inside a ```` block stays code.
             _mask_span(buf, offsets[i], offsets[i] + len(ln))
-            if s.startswith(fence):
+            if fence.match(ln):
                 fence = None
-        elif s.startswith("```") or s.startswith("~~~"):
-            fence = s[:3]
+        elif opening:
+            run = opening.group(1)
+            fence = re.compile(r"^ {0,3}%s{%d,}\s*$" % (re.escape(run[0]), len(run)))
             _mask_span(buf, offsets[i], offsets[i] + len(ln))
+        elif not blank and prev_blank and not in_list and _INDENTED_CODE.match(ln):
+            # Indented code block: 4+ spaces or a tab after a blank line, outside a list.
+            j = i
+            while j < len(lines) and (not lines[j].strip() or _INDENTED_CODE.match(lines[j])):
+                _mask_span(buf, offsets[j], offsets[j] + len(lines[j]))
+                j += 1
+            i = j
+            prev_blank = False
+            continue
         elif re.match(r"^\s{0,3}\[[^\]]+\]:\s*\S", ln):  # link reference definition
             _mask_span(buf, offsets[i], offsets[i] + len(ln))
         elif re.match(r"^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$", ln):  # table separator
             _mask_span(buf, offsets[i], offsets[i] + len(ln))
         elif re.match(r"^\s*(import|export)\s", ln):  # MDX
             _mask_span(buf, offsets[i], offsets[i] + len(ln))
+        if not fence and not blank:
+            if _LIST_ITEM.match(ln):
+                in_list = True
+            elif not ln[:1].isspace():
+                in_list = False
+        prev_blank = blank
         i += 1
     cur = "".join(buf)
     _mask_regex(buf, cur, re.compile(r"<!--.*?-->", re.S))
