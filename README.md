@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/banner.png" alt="unbot: make your writing stop sounding like a bot" width="100%"></p>
 
 <p align="center">
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-f6f3ec?style=flat-square"></a>
+  <a href="LICENSE"><img alt="Apache 2.0 license" src="https://img.shields.io/badge/license-Apache_2.0-f6f3ec?style=flat-square"></a>
   <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-f6f3ec?style=flat-square">
   <img alt="zero dependencies" src="https://img.shields.io/badge/dependencies-0-1f8f55?style=flat-square">
   <img alt="Agent Skill" src="https://img.shields.io/badge/Agent%20Skill-Claude%20Code%20%7C%20Codex%20%7C%20Cursor%20%7C%20claude.ai-1f8f55?style=flat-square">
@@ -343,4 +343,10 @@ python -m unittest discover -s tests -v
 
 Built by **[Athul Iyju Jacob](https://athuliyjujacob.com)**, marketing lead and independent researcher on brand visibility in AI-generated answers. Also by him: [citable](https://github.com/aijacob/citable), a GEO audit for AI answer engines.
 
-[MIT](LICENSE) © 2026 Athul Iyju Jacob
+[Apache 2.0](LICENSE) © 2026 Athul Iyju Jacob
+
+**Using unbot in your own project?** If you share it or something built on it, keep the [NOTICE](https://github.com/aijacob/unbot/blob/main/NOTICE) file with it, as the license asks. A visible credit is optional and always welcome:
+
+```md
+[![Made with unbot](https://img.shields.io/badge/made_with-unbot-f6f3ec)](https://github.com/aijacob/unbot)
+```

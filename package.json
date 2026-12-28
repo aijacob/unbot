@@ -2,7 +2,7 @@
   "name": "unbot",
   "private": true,
   "description": "Find and fix the tells of AI-generated writing, then rewrite flagged passages in the author's own voice.",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "repository": "github:aijacob/unbot",
   "keywords": [
     "pi-package",

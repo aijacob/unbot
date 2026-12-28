@@ -16,7 +16,7 @@ One file, Python 3.10+, standard library only, like unbot itself.
     UNBOT_APP_ID=123 UNBOT_WEBHOOK_SECRET=... UNBOT_PRIVATE_KEY_PATH=app.pem \\
         python3 app/unbot_app.py            # listens on $PORT (default 3000)
 
-https://github.com/aijacob/unbot  (MIT, Athul Iyju Jacob)
+https://github.com/aijacob/unbot  (Apache 2.0, Athul Iyju Jacob)
 """
 from __future__ import annotations
 

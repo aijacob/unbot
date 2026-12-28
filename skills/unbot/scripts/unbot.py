@@ -11,7 +11,7 @@ text. Code blocks, inline code, URLs and front matter are never touched.
     python3 unbot.py verify draft.md rewrite.md
     python3 unbot.py voice my-writing.md --against draft.md
 
-https://github.com/aijacob/unbot  (MIT, Athul Iyju Jacob)
+https://github.com/aijacob/unbot  (Apache 2.0, Athul Iyju Jacob)
 """
 from __future__ import annotations
 
