@@ -1,7 +1,7 @@
 <!-- unbot-disable-file: this file quotes every pattern it describes -->
 # unbot rules
 
-60 rules in 6 categories. Each rule has a permanent ID. Per-hit rules add weight for every match; document rules fire once per file when a pattern dominates. The rhythm and structure rules (all `STR` rules, plus `PUN007`) only run on documents with at least 300 words of prose, because a short README with one-line sections tells you nothing about rhythm.
+64 rules in 6 categories. Each rule has a permanent ID. Per-hit rules add weight for every match; document rules fire once per file when a pattern dominates. The rhythm and structure rules (all `STR` rules, plus `PUN007`) only run on documents with at least 300 words of prose, because a short README with one-line sections tells you nothing about rhythm.
 
 ## How the score works
 
@@ -17,6 +17,10 @@
 - **Voice sample.** With `--sample FILE` (or `"voice_sample"`), unbot measures the author's own writing. If it has 2 or more dashes per 1,000 words, `PUN001` and `PUN002` are off. If it uses curly quotes, `PUN011` is off. If it has 6 or more exclamation marks per 1,000 words, `PUN007` is off.
 
 Code blocks, inline code, URLs, link targets, HTML tags, `<script>`, `<style>`, `<pre>` and front matter are masked before any rule runs.
+
+## Style
+
+`audit` also reports a style reading for each file with 100 or more words of English prose: "people", "leaning" or "assistant". Reference pages (three or more headings over short lines, lists and code) are skipped. It isn't part of the score. When it says "assistant", an A or B no longer gets the verdict "Reads human", and `--fail-style` (`fail-style: true` in the Action) makes the run fail. What it measures and how well: `style.md`.
 
 ## Configuration
 
@@ -296,6 +300,32 @@ Why: the sentence hides who does what. On its own it's ordinary marketing copy; 
 
 Fix: "You don't need a configuration file."
 
+### PHR015
+
+**Announces the verdict.** Low, per hit.
+
+Matches: "the answer is simple:", "the implication for businesses is clear:", "the contrast is stark."
+
+Why: 1.9% of 2026 AI texts, 0.2% or less by people.
+
+Fix: say the point. Before: "The implication is clear: customers want choice." After: "Customers want choice."
+
+### PHR016
+
+**A thing that offers, invites or transforms.** Low, per hit.
+
+Matches: "offers a quiet retreat", "offers a glimpse", "invites you to linger", ", turning reading into a game", "lies at the heart of".
+
+Fix: say what a person does or gets. Before: "The deck invites long evenings." After: "You can sit out on the deck until late."
+
+### PHR017
+
+**Phrase readers pin on 2026 assistants.** Low, per hit.
+
+Matches: "load-bearing" (except in building terms), "is worth stating plainly", "the honest answer", "earns its place".
+
+Fix: say why it matters. Before: "This assumption is load-bearing here." After: "If this assumption is wrong, the plan fails."
+
 ## Vocabulary (VOC)
 
 ### VOC001
@@ -528,6 +558,14 @@ Why: 39% of GPT-4o's blog and news texts end this way, against 2% by people.
 
 Fix: stop on the last fact, or say what the reader should do next.
 
+### STR012
+
+**Assistant connectives.** Low, per file, 150 words or more.
+
+Fires when "rather than", "ultimately", "increasingly", "remains a", "at its best" and "both X and Y" turn up at least three times and seven or more times per 1,000 words.
+
+Fix: use "but", "so" and "is", or cut the clause.
+
 ## Hype and vagueness (HYP)
 
 ### HYP001
@@ -629,6 +667,6 @@ Wikipedia's [Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_
 | 25 | Writing about the document | `RES006`, `RES004` |
 | 26 | Re-explaining what the reader knows | The skill's rewrite pass (step 3, rule 7). A script can't see the conversation a reply belongs to. |
 
-Five rules go beyond that list. `RES008` (invisible characters) follows [aihxp/humanizer](https://github.com/aihxp/humanizer)'s text-hygiene notes, and `RES009` a pattern in [Aboudjem/humanizer-skill](https://github.com/Aboudjem/humanizer-skill). `VOC008`, `STR010` and `STR011` come from comparing texts by people with AI texts; see `human-writing.md`.
+Five rules go beyond that list. `RES008` (invisible characters) follows [aihxp/humanizer](https://github.com/aihxp/humanizer)'s text-hygiene notes, and `RES009` a pattern in [Aboudjem/humanizer-skill](https://github.com/Aboudjem/humanizer-skill). `VOC008`, `STR010` and `STR011` come from comparing texts by people with AI texts; see `human-writing.md`. `PHR015`, `PHR016`, `PHR017` and `STR012` come from texts by 2026 models; see `style.md`.
 
 General passive voice is left to the rewrite pass: a regex can't tell "the results are preserved automatically" from a passive sentence that is the clearest way to say something.

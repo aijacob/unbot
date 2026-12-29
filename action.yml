@@ -13,6 +13,10 @@ inputs:
     description: "Fail when the score (0 to 100) is below this. 0 disables"
     required: false
     default: "80"
+  fail-style:
+    description: "Also fail when a file reads like an assistant wrote it (true/false)"
+    required: false
+    default: "false"
   config:
     description: "Path to an .unbot.json config file"
     required: false
@@ -35,6 +39,9 @@ outputs:
   findings:
     description: "Number of findings"
     value: ${{ steps.unbot.outputs.findings }}
+  assistant-files:
+    description: "Number of files that read like an assistant wrote them"
+    value: ${{ steps.unbot.outputs.assistant-files }}
 runs:
   using: "composite"
   steps:
@@ -46,6 +53,7 @@ runs:
       env:
         UNBOT_PATHS: ${{ inputs.paths }}
         UNBOT_FAIL_UNDER: ${{ inputs.fail-under }}
+        UNBOT_FAIL_STYLE: ${{ inputs.fail-style }}
         UNBOT_CONFIG: ${{ inputs.config }}
         UNBOT_ANNOTATIONS: ${{ inputs.annotations }}
         UNBOT_SARIF: ${{ inputs.sarif }}
@@ -77,12 +85,17 @@ runs:
         if [ "$UNBOT_SARIF" = "true" ]; then
           python "$SCRIPT" audit "${PATHS[@]}" "${EXTRA[@]}" --format sarif --out unbot.sarif
         fi
-        read -r SCORE GRADE COUNT < <(python -c "import json;s=json.load(open('unbot-report.json'))['summary'];print(s['score'],s['grade'],s['findings'])")
+        read -r SCORE GRADE COUNT ASSISTANT < <(python -c "import json;s=json.load(open('unbot-report.json'))['summary'];print(s['score'],s['grade'],s['findings'],s['style']['assistant'])")
         echo "score=$SCORE" >> "$GITHUB_OUTPUT"
         echo "grade=$GRADE" >> "$GITHUB_OUTPUT"
         echo "findings=$COUNT" >> "$GITHUB_OUTPUT"
+        echo "assistant-files=$ASSISTANT" >> "$GITHUB_OUTPUT"
         echo "unbot score: $SCORE/100 ($GRADE), $COUNT findings"
         if [ "$UNBOT_FAIL_UNDER" -gt 0 ] && [ "$SCORE" -lt "$UNBOT_FAIL_UNDER" ]; then
           echo "::error title=unbot::Score $SCORE is below fail-under $UNBOT_FAIL_UNDER. See the job summary for what to fix."
+          exit 1
+        fi
+        if [ "$UNBOT_FAIL_STYLE" = "true" ] && [ "$ASSISTANT" -gt 0 ]; then
+          echo "::error title=unbot::$ASSISTANT file(s) read like an assistant wrote them. See the Style column in the job summary."
           exit 1
         fi

@@ -1,6 +1,8 @@
 <!-- unbot-disable-file: the "before" examples are deliberate -->
 # Rewrite playbook
 
+Use this for the passages in a person's text that need an edit, and for the leftovers in a rebuild. When a model wrote the whole draft, fixing findings one by one keeps the shape that gives it away: follow `rebuild.md`.
+
 How to rewrite each kind of finding. The rule for all of them: keep every fact, change the structure, and never invent specifics the author didn't give you.
 
 ## The method

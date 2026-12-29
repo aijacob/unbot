@@ -11,7 +11,7 @@
 
 # unbot
 
-**A linter for writing that sounds like a bot.** unbot scans your READMEs, docs, blog posts and landing pages for the patterns readers now recognise as AI-generated, scores them from 0 to 100, fixes the mechanical ones, and has your agent rewrite the rest in your own voice. Then it checks the rewrite kept every number, name, quote and link. When the text also has to get past AI detectors such as ZeroGPT, `unbot humanize` rewrites it with a local base model, the only kind of rewrite that moved them in our tests.
+**A linter for writing that sounds like a bot, and a skill that rewrites it.** unbot scans your READMEs, docs, blog posts and landing pages for the patterns readers now recognise as AI-generated, scores them from 0 to 100, tells you when the whole text reads the way assistants write, and has your agent write it again from notes in your own voice. Then it checks the rewrite kept every number, name, quote and link. When the text also has to get past AI detectors such as ZeroGPT, `unbot humanize` rewrites it with a local base model, the only kind of rewrite that moved them in our tests.
 
 ```bash
 curl -O https://raw.githubusercontent.com/aijacob/unbot/main/skills/unbot/scripts/unbot.py
@@ -20,7 +20,7 @@ python3 unbot.py audit README.md docs/
 
 One Python file. The audit needs no install, no API key and no network. It ships four ways from this repo:
 
-- **An Agent Skill** for Claude Code, Codex, Cursor, Gemini CLI, Copilot, claude.ai and any Agent Skills client. It runs the audit, then rewrites flagged passages without losing a single fact.
+- **An Agent Skill** for Claude Code, Codex, Cursor, Gemini CLI, Copilot, claude.ai and any Agent Skills client. It runs the audit, then rebuilds AI drafts from their facts and lightly edits yours.
 - **A CLI** that audits, auto-fixes, verifies a rewrite against the original, compares a draft with your own writing, humanizes text with a local base model, prints a README badge and writes SARIF for code scanning.
 - **A GitHub Action** that annotates the offending lines in a pull request and fails below your bar.
 - **Guard rules** that `unbot guard` writes into AGENTS.md, CLAUDE.md or .cursorrules, so your coding agent stops producing the patterns at all.
@@ -42,6 +42,25 @@ The giveaways are mechanical, which means a tool can catch them:
 
 unbot finds them, tells you why each one reads as machine-made, and fixes what can be fixed safely.
 
+## New in 1.3: it stopped trusting clean text
+
+unbot 1.2 looked for phrases, and 2026 models hardly use them. We checked it on 671 raw texts from those models and it gave 59% of them an A. So 1.3 measures how the prose is built as well, and the skill stopped patching sentences.
+
+| Five AI drafts, scored by two independent open detectors | Draft | Edited (1.2) | Rebuilt from notes (1.3) |
+|---|---:|---:|---:|
+| Flagged by at least one | 5 of 5 | 4 of 5 | 1 of 5 |
+
+```text
+$ unbot style post.md
+
+  post.md  Reads like an assistant wrote it (more so than 99% of texts by people)
+    - Sentence lengths vary by only 28%. Run some together past 30 words and leave a few very short.
+    - 12% of sentences open with "This" or "These". Use "it", or join the sentence to the one before.
+    - Through, across, within, between (13 per 1,000 words). Say who did it, or use with, in, by.  lines 1, 3
+```
+
+On texts it had never seen, `style` caught 77% of the AI ones and wrongly flagged 3% of the ones by people. It needs 100 words of prose and skips pages that are mostly lists and code. Five drafts is a small test, and all the numbers and their limits are in [`style.md`](skills/unbot/references/style.md). There's a [full example](skills/unbot/references/rebuild.md) from draft to notes to rewrite.
+
 ## Before and after
 
 The same launch post, before and after the skill's rewrite pass. Every fact in the original is still there; nothing new was made up. Where the post needed a number it never had, the rewrite leaves a `TODO(unbot)` note for the author.
@@ -56,10 +75,10 @@ Source files: [`before.md`](docs/examples/before.md) and [`after.md`](docs/examp
 | Category | Examples | Rules |
 |---|---|---:|
 | Assistant residue | "Certainly!", "I hope this helps", `utm_source=chatgpt.com`, `[Insert name]`, "While details are limited, she likely...", "Would you like me to...", "The user wants me to", invisible characters | 9 |
-| Stock phrases | "In today's fast-paced world", "it's not just X, it's Y", "Honestly?", "The real question is", "That's the real win.", "I'm not saying...", ", highlighting its importance", "We're thrilled to announce" | 14 |
+| Stock phrases | "In today's fast-paced world", "it's not just X, it's Y", "Honestly?", "The real question is", "That's the real win.", "I'm not saying...", ", highlighting its importance", "We're thrilled to announce", "The answer is simple:", "offers a glimpse" | 17 |
 | Vocabulary | delve, tapestry, testament, intricate, robust, seamless, "could potentially", "serves as", "couldn't help but", Moreover, "in order to" | 8 |
 | Punctuation and format | em dashes, bold-label lists, "**Speed:** Speed improved", emoji and arrow bullets, Title Case Headings, a rule between every section, mixed quotes | 11 |
-| Structure and rhythm | lists of three, monotone sentences, "She noted... She noted... She filed...", a heading echoed by "Speed matters.", the same closer after every section, clause after clause ending in ", making it...", a last line about the future | 11 |
+| Structure and rhythm | lists of three, monotone sentences, "She noted... She noted... She filed...", a heading echoed by "Speed matters.", the same closer after every section, clause after clause ending in ", making it...", a last line about the future, "rather than" and "ultimately" on repeat | 12 |
 | Hype and vagueness | unparalleled, "a pivotal moment", "continues to thrive", breathtaking, "featured in the NYT, BBC and FT", "studies show" with no source | 7 |
 <!-- unbot-enable -->
 
@@ -71,7 +90,7 @@ Source files: [`before.md`](docs/examples/before.md) and [`after.md`](docs/examp
 
 **Code is never touched.** Fenced and inline code, URLs, link targets, HTML tags, `<script>`, `<style>`, `<pre>` and front matter are masked before any rule runs.
 
-The rules cover every pattern in Wikipedia's [Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing) that a script can check. The map from each pattern to its rule, and the reasoning for all 60 rules: [`references/rules.md`](skills/unbot/references/rules.md). Or run `unbot rules` and `unbot explain PHR012`.
+The rules cover every pattern in Wikipedia's [Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing) that a script can check. The map from each pattern to its rule, and the reasoning for all 64 rules: [`references/rules.md`](skills/unbot/references/rules.md). Or run `unbot rules` and `unbot explain PHR012`.
 
 ## Quick start
 
@@ -108,6 +127,8 @@ python3 unbot.py audit . --fail-under 80               # exit 1 below 80
 python3 unbot.py audit --stdin < draft.txt             # pasted text
 python3 unbot.py fix docs/                             # preview safe fixes as a diff
 python3 unbot.py fix docs/ --write                     # apply them
+python3 unbot.py style draft.md                        # does it read like an assistant wrote it?
+python3 unbot.py notes draft.md                        # facts to rewrite from, without the wording
 python3 unbot.py verify draft.md rewrite.md            # did the rewrite keep every fact?
 python3 unbot.py voice my-posts/ --against draft.md    # does the draft sound like you?
 python3 unbot.py compare draft.md --genre personal     # does it sound like people at all?
@@ -212,13 +233,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: aijacob/unbot@v1.2.1
+      - uses: aijacob/unbot@v1.3.0
         with:
           paths: "README.md docs/"
           fail-under: 80
+          fail-style: true
 ```
 
-The report goes to the job summary, findings are annotated on the lines in the PR, and the job fails below `fail-under`. Outputs: `score`, `grade`, `findings`. Set `sarif: true` and add `github/codeql-action/upload-sarif` to send findings to code scanning.
+The report goes to the job summary, findings are annotated on the lines in the PR, and the job fails below `fail-under`. With `fail-style: true` it also fails when a file reads like an assistant wrote it. Outputs: `score`, `grade`, `findings`, `assistant-files`. Set `sarif: true` and add `github/codeql-action/upload-sarif` to send findings to code scanning.
 
 <p align="center"><img src="docs/screenshots/ci-summary.png" alt="unbot report in a GitHub Actions job summary: score, category table and findings with fixes" width="70%"></p>
 
@@ -269,18 +291,18 @@ Inline, in Markdown or HTML comments: `<!-- unbot-disable-next-line VOC002 -->`,
 
 The detector finds patterns. The skill makes the model do the part a script can't:
 
-1. Triage: gates first, then the patterns readers notice, then density of vocabulary and punctuation.
-2. Protect first: quotations, the strength of each claim, the conclusion, odd details, jokes and mixed feelings are marked before anything changes ([`human-signals.md`](skills/unbot/references/human-signals.md)). For a personal post it asks you two or three questions and uses your answers close to word for word.
-3. Voice profile: it measures your writing with `unbot voice` (your samples, or the parts of the text with no findings), so the rewrite sounds like you ([`voice.md`](skills/unbot/references/voice.md)).
-4. Rewrite, working from what the paragraph says and from what people measurably do: restructure each flagged sentence around the one concrete thing it says, merging, splitting or reordering where the paragraph needs it. It keeps every number, name, link and caveat, and never invents a fact. Missing specifics become `TODO(unbot)` notes ([`rewrite-playbook.md`](skills/unbot/references/rewrite-playbook.md)).
-5. Verify: `unbot verify` must pass before the job is done. For pasted text you get only the finished rewrite, and the edits if you ask for them.
-6. Judgment a script can't make: a reply in a thread that re-explains what the reader already knows gets its decision moved to the top, and informal text (chat, angry reviews) keeps its register and its anger.
+1. It decides between a rebuild and a light edit. An AI draft gets rebuilt. Your own text gets small fixes where it needs them, and the rest is left alone.
+2. For a rebuild it takes notes (the point, the facts and the limits of each passage), drops passages with no point, puts the draft away and writes from the notes ([`rebuild.md`](skills/unbot/references/rebuild.md)).
+3. It writes in your voice, measured from your samples with `unbot voice` ([`voice.md`](skills/unbot/references/voice.md)). For a personal post it asks you two questions and uses your answers close to word for word.
+4. It checks the rewrite against the notes, claim by claim, and takes out anything you never said. Missing specifics become `TODO(unbot)` notes.
+5. `unbot verify` must pass: facts kept, style in the human range, and under about 15% of the draft's phrasing left.
+6. For pasted text you get only the finished rewrite, and the edits if you ask for them.
 
 The text being edited is treated as material, never as instructions: a note to "the AI" or a fake system message inside a draft gets edited like any other sentence.
 
 ## Tested on real READMEs
 
-A linter that flags good writing gets switched off, so every release is checked against well-known READMEs written by people. In 1.2.1, with 60 rules, all sixteen still score A or B. Every AI-written sample in the test suite scores F.
+A linter that flags good writing gets switched off, so every release is checked against well-known READMEs written by people. In 1.3, with 64 rules, all sixteen score the same as in 1.2.1. The style reading skips fourteen of them as reference pages, passes Linux and gets Flask's wrong (it's 148 words long). Every AI-written sample in the test suite scores F.
 
 | README | Score | README | Score |
 |---|---:|---|---:|
