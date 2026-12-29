@@ -1,7 +1,7 @@
 ---
 name: unbot
 description: Find and remove the tells of AI-generated writing, then rewrite flagged passages in the author's own voice. Use when asked to humanize, de-AI, unslop or "make this sound less like ChatGPT", to check whether a README, doc, blog post, email, landing page or LinkedIn post reads as machine-written, to clean up pasted chatbot output, to add writing rules to AGENTS.md or CLAUDE.md, or to add an AI-writing lint to CI.
-license: MIT
+license: Apache-2.0
 metadata:
   author: Athul Iyju Jacob
   version: 1.2.1

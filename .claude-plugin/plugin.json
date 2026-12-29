@@ -8,7 +8,7 @@
   },
   "homepage": "https://github.com/aijacob/unbot",
   "repository": "https://github.com/aijacob/unbot",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "keywords": [
     "writing",
     "humanize",
