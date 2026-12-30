@@ -51,6 +51,8 @@ These are common advice. The data doesn't support them.
 - **Exclamation marks and self-answered questions.** People use both more. unbot now counts them only next to a stronger tell.
 - **Typos, slang and lowercase.** They change none of the traits above, and they didn't move a detector either.
 
+`unbot style` puts these traits and about twenty more into one reading; see `style.md`.
+
 ## Limits
 
 - The people in the matched corpus are mostly American, and the blogs are from the early 2000s. Fiction is public domain.

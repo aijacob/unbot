@@ -41,6 +41,8 @@ Keep it to a few lines. Write them down before you start so you can check agains
 
 ## Applying it
 
+In a rebuild, read the sample just before you write and keep it in front of you, not the draft.
+
 - Match their average sentence length, then add variation in both directions.
 - Use their person and contractions everywhere you edit.
 - When you must add a connecting phrase, borrow one they already use.

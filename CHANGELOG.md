@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.3.0 (2026-12-30)
+
+unbot 1.2 gave an A to 59% of raw texts from 2026 models. This release fixes that, and changes how the skill rewrites.
+
+- New `style` command, also part of `audit`: does the prose read the way assistants write, even with no stock phrase in it? On held-out texts it flagged 77% of those by 2026 models and 3% of those by people. It lists the habits behind the reading, and skips reference pages (headings over lists, code and short lines). `tools/train_style.py` reproduces it.
+- A file that scores A or B but reads like an assistant no longer gets the verdict "Reads human". The score itself is unchanged, so existing CI thresholds still hold.
+- The skill now rebuilds AI drafts from notes, and only makes small edits to text a person wrote. In a test on five drafts, two independent detectors flagged 4 after the old method and 1 after the new one.
+- New `notes` command: the facts, limits and repeats in each passage, without the wording.
+- `verify` shows style before and after, and how much of the draft's phrasing is left.
+- `--fail-style` for `audit`, and `fail-style` and `assistant-files` for the Action.
+- Four new rules for 2026 phrasing: `PHR015`, `PHR016`, `PHR017`, `STR012`.
+- Guard rules cover the same habits. Run `unbot guard --write` again to update yours.
+- Fixed: `verify` counted "I’m" with a curly apostrophe as a dropped name, and failed when "Carle's" became "Carle".
+
 ## 1.2.1 (2026-12-28)
 
 Fixed

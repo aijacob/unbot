@@ -22,6 +22,9 @@ DASH = "—"
 
 # One sentence that must trigger each per-hit rule.
 RULE_SAMPLES = {
+    "PHR015": "The answer is simple: customers want choice.",
+    "PHR016": "The cabin offers a quiet retreat for two.",
+    "PHR017": "That assumption is load-bearing for the plan.",
     "RES001": "Certainly! Here is the plan for next week.",
     "RES002": "Read the [report](https://example.com/a?utm_source=chatgpt.com) first.",
     "RES003": "Please contact [Your Name] before Friday.",
@@ -74,6 +77,10 @@ RULE_SAMPLES = {
 STRICT = unbot.Config({"strict": True})
 
 CLEAN = [
+    "They found two load-bearing walls and one beam.",
+    "He offers a discount to students and invites friends over on Fridays.",
+    "It was a clear, simple answer and nobody argued.",
+    "The land is worth more than the house.",
     "We cut the build from nine minutes to four by caching the dependency layer.",
     "The parser reads 120 MB per second on a 2021 laptop.",
     "Sam bakes the first batch at 4am, before the ovens are needed for bread.",
@@ -739,6 +746,109 @@ class TestCompare(unittest.TestCase):
         self.assertIn("STR010", rules_in(filler + tails))
         self.assertNotIn("STR010", rules_in(filler))
         self.assertIn("STR011", rules_in(filler + "Together we can build a brighter future for the whole team."))
+
+
+class TestStyle(unittest.TestCase):
+    """The style reading, the notes and the rebuild checks added in 1.3."""
+
+    EXAMPLE = os.path.join(ROOT, "skills", "unbot", "references", "rebuild.md")
+
+    def example(self):
+        parts = re.findall(r"(?:^> ?.*\n)+", slurp(self.EXAMPLE), re.M)
+        return [re.sub(r"^> ?", "", p, flags=re.M) for p in parts[:2]]
+
+    def style(self, text, path="t.md"):
+        return unbot.style_of(unbot.Doc(path, text))
+
+    def test_clean_assistant_text_is_not_called_human(self):
+        draft, rewrite = self.example()
+        r = audit_text(draft)
+        self.assertEqual(rules_in(draft), set(), r)
+        self.assertEqual(self.style(draft)["band"], "assistant")
+        self.assertEqual(self.style(rewrite)["band"], "people")
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "a.md")
+            with open(p, "w", encoding="utf-8") as fh:
+                fh.write(draft)
+            s = unbot.run_audit([p], unbot.Config())["summary"]
+            self.assertEqual(s["grade"], "A")
+            self.assertNotEqual(s["verdict"], "Reads human")
+            self.assertEqual(run_cli("audit", p)[0], 0)
+            code, _, err = run_cli("audit", p, "--fail-style")
+            self.assertEqual(code, 1)
+            self.assertIn("--fail-style", err)
+
+    def test_habits_point_at_lines(self):
+        st = self.style(self.example()[0])
+        self.assertTrue(st["habits"])
+        self.assertTrue(any(h["lines"] for h in st["habits"]))
+        self.assertTrue(all("%s" not in h["advice"] and "%%" not in h["advice"] for h in st["habits"]))
+
+    def test_every_weight_agrees_with_its_advice(self):
+        # Advice says "use more" for traits people use more, "use fewer" for the rest. A sign flip after retraining would reverse it.
+        people_use_more = {"plain_verbs", "have_to", "quantity", "modals", "time_words", "if", "parentheses", "length_variation",
+                           "long_sentences", "neighbours"}
+        for k, (_, sd, w) in unbot.STYLE_MODEL.items():
+            self.assertGreater(sd, 0)
+            if k in unbot.STYLE_ADVICE and abs(w) > 0.02:
+                self.assertEqual(w < 0, k in people_use_more, k)
+
+    def test_model_covers_the_features(self):
+        self.assertEqual(set(unbot.STYLE_MODEL), set(unbot.style_features(["One two three. Four five six seven."])))
+        self.assertEqual(sorted(unbot.STYLE_PEOPLE)[0], unbot.STYLE_MIN_WORDS)
+        for curve in unbot.STYLE_PEOPLE.values():
+            points = [x for _, x in curve]
+            self.assertEqual(points, sorted(points))
+        for words in (100, 137, 300, 5000):
+            low, high = unbot._style_percentile(-50, words), unbot._style_percentile(50, words)
+            self.assertEqual((low, high), (1, 99))
+
+    def test_not_measured(self):
+        self.assertIsNone(self.style("Short text."))
+        self.assertIsNone(self.style("Der Hund lief durch den Wald und suchte seinen Ball, aber er fand ihn nicht. " * 12))
+        self.assertIsNone(self.style("```\n" + "the cat and the dog sat on the mat in the sun\n" * 30 + "```\n"))
+
+    def test_reference_pages_are_skipped_with_a_reason(self):
+        page = "".join("## Part %d\n\nRun the thing and read the log.\n\n- one option of the tool\n\n" % i for i in range(20))
+        doc = unbot.Doc("README.md", page)
+        self.assertIsNone(unbot.style_of(doc))
+        self.assertIn("reference page", unbot.style_skip(doc))
+
+    def test_notes_give_facts_not_wording(self):
+        draft = self.example()[0]
+        notes = unbot.draft_notes(unbot.Doc("t.md", draft))
+        facts = {f for n in notes for f in n["facts"]}
+        self.assertLessEqual({"Tally", "3", "7", "14", "12", "$8", "iOS", "March"}, facts)
+        self.assertIn("may", notes[-1]["limits"])
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "a.md")
+            with open(p, "w", encoding="utf-8") as fh:
+                fh.write(draft)
+            code, out, _ = run_cli("notes", p)
+            self.assertEqual(code, 0)
+            self.assertNotIn("overwhelming", out)
+            code, out, _ = run_cli("notes", p, "--format", "json")
+            self.assertEqual(len(json.loads(out)["passages"]), 3)
+
+    def test_notes_mark_repeats(self):
+        line = "Backups run every night and copy the database to a second region.\n\n"
+        notes = unbot.draft_notes(unbot.Doc("t.md", line + "Restores take an hour with support on the call.\n\n" + line))
+        self.assertEqual([n["repeats_line"] for n in notes], [None, None, 1])
+
+    def test_verify_measures_reused_wording(self):
+        draft, rewrite = self.example()
+        a, b = unbot.Doc("a.md", draft), unbot.Doc("b.md", rewrite)
+        self.assertEqual(unbot.wording_kept(a, a), 100)
+        self.assertLess(unbot.wording_kept(a, b), 15)
+
+    def test_verify_ignores_apostrophe_style_and_possessives(self):
+        with tempfile.TemporaryDirectory() as d:
+            p, q = os.path.join(d, "a.md"), os.path.join(d, "b.md")
+            with open(p, "w", encoding="utf-8") as fh:
+                fh.write("Today I\u2019m reading Eric Carle\u2019s book.\n")
+            with open(q, "w", encoding="utf-8") as fh:
+                fh.write("It's a book by Eric Carle.\n")
+            self.assertEqual(unbot.run_verify(p, q, unbot.Config())["facts"]["dropped"], [])
 
 
 class TestVoice(unittest.TestCase):
