@@ -1,3 +1,5 @@
+# If GitHub says version updates aren't configured, a change to this file on
+# main makes it read the config again.
 version: 2
 updates:
   - package-ecosystem: github-actions
