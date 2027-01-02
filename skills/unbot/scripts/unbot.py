@@ -1832,7 +1832,7 @@ def apply_edits(text, edits):
 # Verify: did the rewrite keep the facts and lose the tells?
 # --------------------------------------------------------------------------
 
-NUM_RX = re.compile(r"(?<![\w.])[$€£₹]?\d[\d,]*(?:\.\d+)?(?:\s?(?:%|percent\b|[kKmMbB]\b|x\b|ms\b|MB\b|GB\b|TB\b|KB\b))?")
+NUM_RX = re.compile(r"(?<![\w.])[-−]?[$€£₹]?\d[\d,]*(?:\.\d+)?(?:\s?(?:%|percent\b|[kKmMbB]\b|x\b|ms\b|MB\b|GB\b|TB\b|KB\b))?")
 MONTH_RX = re.compile(r"\b(?:January|February|March|April|May|June|July|August|September|October|November|December)\b")
 URL_RX = re.compile(r"https?://[^\s)\]>\"'<]+")
 CHAT_PARAM_RX = re.compile(r"[?&]utm_source=(?:chatgpt\.com|openai|chatgpt|perplexity(?:\.ai)?|copilot\.com|claude\.ai|gemini)")
@@ -1844,7 +1844,7 @@ SPELLED_RX = re.compile(
 
 
 def _norm_num(x):
-    return re.sub(r"[\s,]", "", x).lower().replace("percent", "%")
+    return re.sub(r"[\s,]", "", x).lower().replace("percent", "%").replace("−", "-")
 
 
 def extract_facts(doc):

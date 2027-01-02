@@ -639,6 +639,15 @@ class TestVerify(unittest.TestCase):
         self.assertLess(r["before"]["score"], 10)
         self.assertGreaterEqual(r["after"]["score"], 90)
 
+    def test_negative_margin_keeps_its_sign(self):
+        b = self.write("before.md", "Margin was −5%.")
+        a = self.write("after.md", "Margin was 5%.")
+        result = unbot.run_verify(b, a, unbot.Config())["facts"]
+        self.assertEqual([x["value"] for x in result["dropped"]], ["-5%"])
+        self.assertEqual([x["value"] for x in result["added"]], ["5%"])
+        a = self.write("after.md", "Margin was -5%.")
+        self.assertFalse(unbot.run_verify(b, a, unbot.Config())["facts"]["dropped"])
+
     def test_changed_number_and_new_name_fail(self):
         b = self.write("b.md", "In today's fast-paced world, Acme cut costs by 40% for 1,200 teams.\n\nRun `acme init`.\n")
         a = self.write("a.md", "Acme cut costs by 45% for 1,200 teams, and Stripe uses it.\n\nRun `acme init`.\n")
